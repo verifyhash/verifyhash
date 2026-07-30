@@ -1206,8 +1206,7 @@ small, flat, self-serve **commercial license** for vendors (ERP, billing,
 e-invoicing platforms) who embed the validator in their product. Two prices,
 one-time, no contract and no sales call:
 
-- **$29** — single developer: email support, rule-corpus update notices, and
-  a ready-made vendor key.
+- **$29** — single developer: email support and rule-corpus update notices.
 - **$290** — whole vendor team: the same, for an entire company, with priority
   on support and update notices.
 
@@ -1273,8 +1272,8 @@ conditions: keep the license text and the attribution in
 
 Because Apache-2.0 already permits closed-source embedding for free, the
 optional **commercial license** does not sell permission or "compliance" —
-it adds **support, prioritised rule-corpus update notices, and vendor-key
-convenience** at a flat, self-serve price:
+it adds **support and prioritised rule-corpus update notices** at a flat,
+self-serve price:
 
 - **$29** — single developer.
 - **$290** — whole vendor team (any number of developers).

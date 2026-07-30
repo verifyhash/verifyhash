@@ -749,6 +749,17 @@ def main():
             for overpromise in ("payment link", "same working day and the vendor key"):
                 check(overpromise not in lic_txt.lower(),
                       "licensing fallback over-promises: %r" % overpromise)
+        # T-VHHON.1: the commercial license must never advertise a "vendor key".
+        # No such artifact exists in the product -- there is no vendor option in
+        # the CLI, no RECOGNIZED_KEYS entry in config.py, and the receipt emits
+        # only tool:{name,version}. The mechanism belongs to the separate
+        # verifyhash npm/TrustLedger product, not to this engine, so promising it
+        # here (in any casing or hyphenation) would be a fabricated deliverable.
+        for cased in (lic_raw.lower(), lic_txt.lower()):
+            for banned_key in ("vendor key", "vendor-key"):
+                check(banned_key not in cased,
+                      "licensing page advertises a nonexistent deliverable: "
+                      "%r (T-VHHON.1)" % banned_key)
         # The word 'checkout' must appear (element or fallback), matching the
         # task's checkout gate.
         check("checkout" in lic_raw.lower(),

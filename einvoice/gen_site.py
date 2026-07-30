@@ -50,8 +50,8 @@ Beyond the per-rule pages this generator also emits, from the same catalog:
   hand-authored copy of the family labels);
 * a LICENSING page at ``www/licensing/index.html`` — dual-license terms that
   sell honestly (Apache-2.0 open source and free for everyone incl. closed-source
-  embedding; an optional $29/$290 commercial license adds support, rule-corpus
-  update notices and vendor-key convenience) with a self-serve checkout sourced
+  embedding; an optional $29/$290 commercial license adds support and
+  rule-corpus update notices) with a self-serve checkout sourced
   from the committed CHECKOUT_URL placeholder + hello@verifyhash.com contact
   (T-BUY.1, superseding the no-prices T-VHR.5 copy);
 * ``www/sitemap.xml`` (landing + hub + every rule page) and ``www/robots.txt``
@@ -1369,8 +1369,8 @@ def _ld_software_application(title, description, canonical, lang="en"):
 
     ``isAccessibleForFree`` is true because the engine is Apache-2.0 and the
     validator, the rule reference and the CI recipe cost nothing; the optional
-    $29/$290 commercial license adds support and a vendor key, it does not gate
-    the software. No ``offers`` node is emitted anywhere on this page.
+    $29/$290 commercial license adds support and update notices, it does not
+    gate the software. No ``offers`` node is emitted anywhere on this page.
     """
     if lang not in _LD_OPERATING_SYSTEM:
         raise ValueError(
@@ -2022,8 +2022,8 @@ def render_licensing():
     open source under Apache-2.0 for everyone (repo LICENSE linked). Because
     Apache-2.0 already permits closed-source embedding at no cost, the paid
     commercial license does NOT sell permission or "compliance" — it sells
-    support, prioritised rule-corpus updates, and vendor-key convenience, at a
-    published, self-serve price ($29 single developer, $290 whole vendor team).
+    support and prioritised rule-corpus updates, at a published, self-serve
+    price ($29 single developer, $290 whole vendor team).
     HONESTY LINES enforced in the text itself: state plainly that you do NOT
     need this to embed the engine; NO fear/compliance-pressure, NO
     sales-call/negotiated-contract/metered-API language. The checkout link is
@@ -2040,8 +2040,8 @@ def render_licensing():
                    "licensed: Apache-2.0 open source and free for everyone, "
                    "including closed-source embedding. A $29 (single "
                    "developer) or $290 (whole vendor team) commercial license "
-                   "adds support, prioritised rule-corpus updates and "
-                   "vendor-key convenience — never required to use the engine.")
+                   "adds support and prioritised rule-corpus updates — never "
+                   "required to use the engine.")
     # Licensing-only styling, appended inside the single shared <style> block
     # (no second stylesheet) so it never touches any other page.
     style_extra = (
@@ -2075,8 +2075,8 @@ def render_licensing():
       "2.0</strong> — free for everyone, including embedding it inside a "
       "closed-source product. An optional <strong>commercial license</strong> "
       "(<strong>$29</strong> for one developer, <strong>$290</strong> for a "
-      "whole vendor team) adds support, prioritised rule-corpus updates and a "
-      "ready-to-use vendor key. It buys convenience, not permission — you "
+      "whole vendor team) adds support and prioritised rule-corpus updates. "
+      "It buys convenience, not permission — you "
       "never need it to run or embed the engine.</p>")
 
     w("<h2>Open source for everyone (Apache-2.0)</h2>")
@@ -2101,8 +2101,8 @@ def render_licensing():
       "a closed-source product at no cost, so the commercial license is not "
       "about permission and it is not a compliance requirement. It is a small, "
       "self-serve purchase that adds the practical extras a running product "
-      "wants: a person to email, a heads-up when the rule corpus changes, and "
-      "a vendor key you can drop straight into your build. Two flat prices, "
+      "wants: a person to email and a heads-up when the rule corpus changes. "
+      "Two flat prices, "
       "one-time, no contract to negotiate and no call to book:</p>")
 
     w('<div class="tiers">')
@@ -2115,11 +2115,9 @@ def render_licensing():
     w("<li><strong>Rule-corpus update notices</strong> — a heads-up when the "
       "EN&nbsp;16931 / XRechnung rule set changes, so your validation stays "
       "current.</li>")
-    w("<li><strong>Vendor key</strong> — a ready-made attribution/vendor "
-      "identifier so you skip wiring one up by hand.</li>")
     w("</ul>")
     w("<h3>Vendor team &mdash; <span class=\"price\">$290</span></h3>")
-    w("<p>The same three things, but for an <strong>entire company / vendor "
+    w("<p>The same two things, but for an <strong>entire company / vendor "
       "team</strong> (any number of developers) rather than one person, plus "
       "priority on support replies and corpus-update notices. If your ERP, "
       "billing or e-invoicing platform ships <code>einvoice</code>, this is "
@@ -2144,8 +2142,8 @@ def render_licensing():
       "not tied to any legal or tax &ldquo;compliance&rdquo; obligation, and "
       "not metered by request volume. You can use, embed and redistribute "
       "<code>einvoice</code> forever under Apache-2.0 without paying anything. "
-      "The commercial license simply buys you support, update notices and the "
-      "vendor-key convenience described above.</p>")
+      "The commercial license simply buys you the support and update notices "
+      "described above.</p>")
 
     w("<h2>Questions, or want to know when checkout opens?</h2>")
     w("<p>Email <a href=\"mailto:%s\">%s</a> &mdash; the private commercial "
@@ -2167,8 +2165,8 @@ def render_licensing():
       "Die Apache-2.0-Lizenz erlaubt das Einbetten in Closed-Source-Produkte "
       "bereits kostenlos; die kommerzielle Lizenz ist daher keine "
       "Nutzungserlaubnis und keine Compliance-Pflicht, sondern kauft nur "
-      "Support, bevorzugte Hinweise auf Regel-Updates und einen fertigen "
-      "Vendor-Key. Zwei feste Preise, einmalig, ohne Vertragsverhandlung: "
+      "Support und bevorzugte Hinweise auf Regel-Updates. "
+      "Zwei feste Preise, einmalig, ohne Vertragsverhandlung: "
       "<strong>$29</strong> f&uuml;r einen einzelnen Entwickler, "
       "<strong>$290</strong> f&uuml;r ein ganzes Anbieter-Team. Der Checkout "
       "ist noch nicht ge&ouml;ffnet &mdash; Fragen und Kaufinteresse: "

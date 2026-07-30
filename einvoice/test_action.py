@@ -29,6 +29,14 @@ Asserted (each maps to a task acceptance criterion):
       absolute URI with no base id and no ``..`` escape; and the rewrite
       changes nothing else (result count, order, levels and rule union are
       identical to the unmodified engine's own SARIF).
+  (7) T-VHGATE.5 — the `baseline` regression gate is reachable from the Action:
+      action.yml declares the input and passes it through; with it UNSET the
+      run is byte-identical to before the flag existed; a real capture-then-gate
+      round trip tolerates a PRE-EXISTING fatal (exit 0) while still annotating
+      it, and fails (exit 1) on a NEW one; a multi-file `path:` is refused with
+      ONE legible line instead of being looped or aggregated; the engine's own
+      profile-mismatch and unreadable-baseline messages reach stderr unreworded;
+      and the runner still contains no second diff implementation.
 """
 
 import importlib.util
@@ -79,13 +87,59 @@ def make_bad_invoice(dest):
         fh.write(bad)
 
 
-def run_runner(path, sarif_file, fmt="sarif", fail_on="fatal"):
-    """Execute the committed runner exactly as the composite action would."""
+def make_worse_invoice(dest):
+    """The KNOWN-BAD invoice plus a SECOND, independent fatal.
+
+    Drops the BuyerReference (BR-DE-15, as :func:`make_bad_invoice`) *and* the
+    first seller ``cac:Contact`` block, which fires BR-DE-2. Used to prove a NEW
+    fatal relative to a baseline captured from the one-fatal file.
+    """
+    with open(GOOD, encoding="utf-8") as fh:
+        src = fh.read()
+    worse = re.sub(r"<cbc:BuyerReference>[^<]*</cbc:BuyerReference>", "", src,
+                   count=1)
+    assert worse != src, "fixture drift: GOOD lost its BuyerReference"
+    step2 = re.sub(r"<cac:Contact>.*?</cac:Contact>", "", worse, count=1,
+                   flags=re.S)
+    assert step2 != worse, "fixture drift: GOOD lost its cac:Contact block"
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(step2)
+
+
+def capture_baseline(invoice, dest, profile="xrechnung"):
+    """Capture a baseline with the spelling the README recommends.
+
+    ``python3 -m einvoice.report --profile <p> --format json <invoice>``. The
+    capture EXITS 1 when the invoice has a fatal — which is the whole point of
+    capturing it — so the exit code is deliberately not asserted here; only that
+    a report document was produced.
+    """
     proc = subprocess.run(
-        [sys.executable, RUNNER,
-         "--path", path, "--format", fmt, "--fail-on", fail_on,
-         "--sarif-file", sarif_file, "--profile", "xrechnung"],
-        cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=120)
+        [sys.executable, "-m", "einvoice.report",
+         "--profile", profile, "--format", "json", invoice],
+        cwd=HERE, capture_output=True, text=True, timeout=120)
+    doc = json.loads(proc.stdout)
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(proc.stdout)
+    return doc
+
+
+def run_runner(path, sarif_file, fmt="sarif", fail_on="fatal", baseline=None,
+               cwd=None, profile="xrechnung"):
+    """Execute the committed runner exactly as the composite action would.
+
+    ``baseline=None`` omits the flag entirely (the pre-T-VHGATE.5 command line);
+    ``baseline=""`` passes it EMPTY, which is what an unset Action input
+    interpolates to and therefore what action.yml actually sends.
+    """
+    argv = [sys.executable, RUNNER,
+            "--path", path, "--format", fmt, "--fail-on", fail_on,
+            "--sarif-file", sarif_file, "--profile", profile]
+    if baseline is not None:
+        argv += ["--baseline", baseline]
+    proc = subprocess.run(
+        argv, cwd=cwd or tempfile.gettempdir(),
+        capture_output=True, text=True, timeout=180)
     return proc
 
 
@@ -866,6 +920,313 @@ class SarifWorkspaceUris(unittest.TestCase):
         # No orphan results: every ruleId is still a declared driver rule.
         for rid, _ in result_signature(doc):
             self.assertIn(rid, rule_ids(doc))
+
+
+class BaselineManifestSurface(unittest.TestCase):
+    """(7) the input exists in the manifest and actually reaches the runner."""
+
+    def test_action_yml_declares_the_baseline_input(self):
+        doc, _ = _load_action_yml()
+        inputs = doc.get("inputs") or {}
+        self.assertIn("baseline", inputs,
+                      "action.yml must declare a 'baseline' input")
+        with open(ACTION_YML, encoding="utf-8") as fh:
+            text = fh.read()
+        # Declared optional with an EMPTY default: the empty value is what makes
+        # the unset case take the pre-existing code path.
+        block = text.split("  baseline:", 1)[1].split("\noutputs:", 1)[0]
+        self.assertIn("required: false", block)
+        self.assertIn("default: ''", block)
+
+    def test_composite_step_passes_baseline_through(self):
+        with open(ACTION_YML, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn('--baseline "${{ inputs.baseline }}"', text,
+                      "the composite run: block must forward the input")
+
+    def test_runner_accepts_the_flag_in_its_help(self):
+        proc = subprocess.run([sys.executable, RUNNER, "--help"],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--baseline", proc.stdout)
+
+    def test_run_signature_keeps_baseline_optional(self):
+        """Direct callers that predate the flag must keep working unchanged."""
+        import inspect
+
+        sig = inspect.signature(RUNNER_MOD.run)
+        self.assertIn("baseline", sig.parameters)
+        self.assertIn(sig.parameters["baseline"].default, ("", None))
+        # ...and it is keyword-reachable AFTER the five positional inputs.
+        positional = [n for n, p in sig.parameters.items()
+                      if p.default is inspect.Parameter.empty]
+        self.assertEqual(positional,
+                         ["path", "fmt", "fail_on", "sarif_file", "profile"])
+
+    def test_no_second_diff_implementation(self):
+        """The engine owns the diff. A second one here would be the VHACT reject."""
+        with open(RUNNER, encoding="utf-8") as fh:
+            src = fh.read()
+        for banned in ("def load_baseline", "def build_diff",
+                       "def _multiset_diff"):
+            self.assertNotIn(banned, src,
+                             "runner must not re-implement the diff (%s)"
+                             % banned)
+        self.assertIn("--baseline", src,
+                      "the runner must delegate to the engine's --baseline")
+        self.assertNotIn("from einvoice.report import build_diff", src)
+
+
+class BaselineUnsetIsUnchanged(unittest.TestCase):
+    """(7a) with the input unset, nothing about the run changes."""
+
+    def _compare(self, invoice):
+        with tempfile.TemporaryDirectory() as tmp:
+            omitted = run_runner(invoice, os.path.join(tmp, "a.sarif"))
+            empty = run_runner(invoice, os.path.join(tmp, "b.sarif"),
+                               baseline="")
+            spaces = run_runner(invoice, os.path.join(tmp, "c.sarif"),
+                                baseline="   ")
+            docs = []
+            for name in ("a.sarif", "b.sarif", "c.sarif"):
+                with open(os.path.join(tmp, name), encoding="utf-8") as fh:
+                    docs.append(fh.read())
+        for other, label in ((empty, "--baseline ''"),
+                             (spaces, "--baseline '   '")):
+            self.assertEqual(other.returncode, omitted.returncode,
+                             "%s changed the exit code" % label)
+            self.assertEqual(other.stdout, omitted.stdout,
+                             "%s changed stdout" % label)
+            self.assertEqual(other.stderr, omitted.stderr,
+                             "%s changed stderr" % label)
+        self.assertEqual(docs[0], docs[1], "empty baseline changed the SARIF")
+        self.assertEqual(docs[0], docs[2],
+                         "whitespace baseline changed the SARIF")
+        return omitted
+
+    def test_clean_invoice_unset_baseline_identical(self):
+        proc = self._compare(GOOD)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_fatal_invoice_unset_baseline_still_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, "bad.xml")
+            make_bad_invoice(bad)
+            proc = self._compare(bad)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+
+
+class BaselineRoundTrip(unittest.TestCase):
+    """(7b/7c) capture, then gate: pre-existing fatal tolerated, new one fails."""
+
+    def _fixture(self, tmp):
+        bad = os.path.join(tmp, "bad.xml")
+        make_bad_invoice(bad)
+        base = os.path.join(tmp, "baseline.json")
+        doc = capture_baseline(bad, base)
+        # The capture is a REAL failing report, not an empty one — otherwise
+        # "pre-existing fatal tolerated" would prove nothing.
+        self.assertEqual(doc.get("fatal_count"), 1, doc)
+        self.assertEqual(doc.get("profile"), "xrechnung",
+                         "the recommended capture spelling must record the "
+                         "profile the diff checks against")
+        return bad, base
+
+    def test_pre_existing_fatal_is_tolerated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, base = self._fixture(tmp)
+            sarif = os.path.join(tmp, "out.sarif")
+            proc = run_runner(bad, sarif, baseline=base)
+            self.assertEqual(proc.returncode, 0,
+                             "a fatal already in the baseline must not fail "
+                             "the build:\n" + proc.stdout + proc.stderr)
+            # ...and the annotations are NOT suppressed to match the verdict.
+            with open(sarif, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        results = doc["runs"][0]["results"]
+        self.assertIn("BR-DE-15", {r["ruleId"] for r in results},
+                      "the tolerated fatal must still be annotated")
+        self.assertIn("0 new fatal", proc.stderr)
+
+    def test_new_fatal_fails_the_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, base = self._fixture(tmp)
+            worse = os.path.join(tmp, "worse.xml")
+            make_worse_invoice(worse)
+            sarif = os.path.join(tmp, "out.sarif")
+            proc = run_runner(worse, sarif, baseline=base)
+            self.assertEqual(proc.returncode, 1,
+                             "a NEW fatal must fail the build:\n"
+                             + proc.stdout + proc.stderr)
+            with open(sarif, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        ruleids = {r["ruleId"] for r in doc["runs"][0]["results"]}
+        self.assertIn("BR-DE-15", ruleids)   # pre-existing, still annotated
+        self.assertIn("BR-DE-2", ruleids)    # the regression
+        self.assertIn("1 new fatal", proc.stderr)
+
+    def test_fail_on_tally_no_longer_decides_while_baseline_is_set(self):
+        """The distinguishing fact: fail-on says 1 fatal, the gate says pass."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, base = self._fixture(tmp)
+            proc = run_runner(bad, os.path.join(tmp, "out.sarif"),
+                              baseline=base, fail_on="fatal")
+        self.assertIn("1 fatal", proc.stderr,
+                      "the annotation tally must still be reported honestly")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_relative_baseline_resolves_against_the_step_cwd(self):
+        """Not against the package root the subprocess actually runs in."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, base = self._fixture(tmp)
+            proc = run_runner("bad.xml", "out.sarif",
+                              baseline="baseline.json", cwd=tmp)
+            self.assertEqual(proc.returncode, 0,
+                             "a workspace-relative baseline must resolve "
+                             "against the step cwd:\n" + proc.stderr)
+        # The user's own spelling is what comes back, not the absolutised form.
+        self.assertIn("baseline baseline.json ->", proc.stderr)
+        self.assertNotIn(tmp, proc.stderr)
+
+
+class BaselineRefusals(unittest.TestCase):
+    """(7d) the refusals: multi-file here, everything else the engine's words."""
+
+    def test_multi_file_path_is_refused_not_looped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = os.path.join(tmp, "invoices")
+            os.makedirs(ws)
+            for name in ("a.xml", "b.xml"):
+                make_bad_invoice(os.path.join(ws, name))
+            base = os.path.join(tmp, "baseline.json")
+            capture_baseline(os.path.join(ws, "a.xml"), base)
+            sarif = os.path.join(tmp, "out.sarif")
+            proc = run_runner(ws, sarif, baseline=base)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        errors = [ln for ln in proc.stderr.splitlines()
+                  if ln.startswith("error:")]
+        self.assertEqual(len(errors), 1,
+                         "the refusal must be exactly ONE legible line, not a "
+                         "loop of them: %r" % proc.stderr)
+        self.assertIn("ONE invoice", errors[0])
+        self.assertIn("2 invoice file(s)", errors[0])
+        self.assertIn("file-by-file", errors[0],
+                      "the refusal must name the remedy, not just the rule")
+        # It refused BEFORE doing any work: no diff ran and no SARIF was left
+        # behind, so nothing was looped.
+        self.assertFalse(os.path.exists(sarif),
+                         "the refusal must short-circuit before the SARIF leg")
+        self.assertNotIn("new fatal", proc.stderr)
+
+    def test_empty_directory_is_refused_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = os.path.join(tmp, "empty")
+            os.makedirs(ws)
+            base = os.path.join(tmp, "baseline.json")
+            capture_baseline(GOOD, base)
+            proc = run_runner(ws, os.path.join(tmp, "out.sarif"), baseline=base)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("0 invoice file(s)", proc.stderr)
+
+    def test_unreadable_baseline_surfaces_the_engine_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = os.path.join(tmp, "nope.json")
+            proc = run_runner(GOOD, os.path.join(tmp, "out.sarif"),
+                              baseline=missing)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("cannot read baseline", proc.stderr,
+                      "the engine's own wording must reach the user")
+
+    def test_non_json_baseline_surfaces_the_engine_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            junk = os.path.join(tmp, "junk.json")
+            with open(junk, "w", encoding="utf-8") as fh:
+                fh.write("this is not a report\n")
+            proc = run_runner(GOOD, os.path.join(tmp, "out.sarif"),
+                              baseline=junk)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("not valid JSON", proc.stderr)
+
+    def test_unparseable_invoice_propagates_exit_3(self):
+        """A file that cannot be validated is never a baseline-tolerated pass."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, "bad.xml")
+            make_bad_invoice(bad)
+            base = os.path.join(tmp, "baseline.json")
+            capture_baseline(bad, base)
+            junk = os.path.join(tmp, "junk.xml")
+            with open(junk, "w", encoding="utf-8") as fh:
+                fh.write("not xml at all")
+            proc = run_runner(junk, os.path.join(tmp, "out.sarif"),
+                              baseline=base)
+        self.assertEqual(proc.returncode, 3,
+                         "the entrypoint's parse exit code must survive the "
+                         "baseline leg:\n" + proc.stderr)
+        self.assertIn("could not validate", proc.stderr)
+
+    def test_profile_mismatch_is_the_engines_refusal_unreworded(self):
+        """T-VHGATE.7's refusal must pass through, not be intercepted here."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, "bad.xml")
+            make_bad_invoice(bad)
+            base = os.path.join(tmp, "baseline-en.json")
+            capture_baseline(bad, base, profile="en16931")
+            proc = run_runner(bad, os.path.join(tmp, "out.sarif"),
+                              baseline=base, profile="xrechnung")
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        # Both profiles named, in the engine's words.
+        self.assertIn("captured under profile 'en16931'", proc.stderr)
+        self.assertIn("xrechnung", proc.stderr)
+
+    def test_undeclared_profile_baseline_only_earns_the_note(self):
+        """A baseline from `einvoice validate --json` declares no profile."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = os.path.join(tmp, "bad.xml")
+            make_bad_invoice(bad)
+            cap = subprocess.run(
+                [sys.executable, "-m", "einvoice.cli", "validate", "--json",
+                 bad],
+                cwd=HERE, capture_output=True, text=True, timeout=120)
+            doc = json.loads(cap.stdout)
+            self.assertNotIn("profile", doc,
+                             "fixture drift: `einvoice validate --json` now "
+                             "declares a profile, so this case is obsolete")
+            base = os.path.join(tmp, "legacy.json")
+            with open(base, "w", encoding="utf-8") as fh:
+                fh.write(cap.stdout)
+            proc = run_runner(bad, os.path.join(tmp, "out.sarif"),
+                              baseline=base)
+        self.assertIn("declares no 'profile'", proc.stderr,
+                      "the engine's note: line must not be swallowed")
+
+
+class BaselineDocumented(unittest.TestCase):
+    """(7) the README carries the same honest limits the CLI does."""
+
+    def setUp(self):
+        with open(os.path.join(ACTION_DIR, "README.md"), encoding="utf-8") as fh:
+            self.text = fh.read()
+
+    def test_inputs_table_lists_baseline(self):
+        self.assertIn("| `baseline` |", self.text,
+                      "the inputs table must carry a baseline row")
+
+    def test_states_the_new_fatal_only_limit(self):
+        flat = re.sub(r"\s+", " ", self.text)
+        self.assertIn("only on a NEW violation", flat)
+        self.assertIn("pre-existing fatals are tolerated", flat)
+        self.assertIn("migration tool, not a conformance verdict", flat)
+
+    def test_states_the_one_invoice_one_report_limit(self):
+        flat = re.sub(r"\s+", " ", self.text)
+        self.assertIn("One invoice against one stored report", flat)
+
+    def test_gives_the_recommended_capture_spelling(self):
+        flat = re.sub(r"\s+", " ", self.text)
+        self.assertIn(
+            "python3 -m einvoice.report --profile xrechnung --format json",
+            flat,
+            "T-VHGATE.8 moved the capture spelling to einvoice.report")
 
 
 if __name__ == "__main__":

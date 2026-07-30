@@ -36,6 +36,10 @@ defines NO second engine, and invents NO new output format. It only:
          present. Warnings are detected by PARSING THE JSON report the
          entrypoint already emits (``--format json`` → ``warning_count``); we do
          NOT add an engine flag for this.
+     When ``--baseline`` is given the verdict instead comes from ONE extra
+     delegated ``python3 -m einvoice.report --baseline <report.json>`` run and
+     the annotations are produced unchanged — see the DECISION block above
+     :func:`run` for why those are deliberately two separate engine calls.
 
 Standard library only. No network. There is no standalone Action repository:
 this Action ships in the ``einvoice/action/`` subdirectory of the verifyhash
@@ -56,7 +60,14 @@ import os
 import pathlib
 import subprocess
 import sys
-import urllib.parse
+
+# Percent-encoding for the SARIF ``artifactLocation.uri`` fields only. ``quote``
+# is pure string manipulation with no I/O; it is imported BY NAME rather than as
+# the whole ``urllib`` package so that this module's import list can be read as
+# proof that nothing here can open a socket — no transport submodule and no
+# third-party HTTP client is in scope. This runner makes no network calls at all,
+# and a repo gate greps this file's imports to keep it that way.
+from urllib.parse import quote
 
 # Exit codes — the entrypoint's contract, mirrored here (kept as literals so a
 # drift in einvoice.report is caught by test_action.py, not silently followed).
@@ -274,7 +285,7 @@ def artifact_uri(path, workspace):
     parts = rel.split(os.sep)
     if os.path.isabs(rel) or ".." in parts or rel == os.curdir:
         return absolute_uri, False
-    return urllib.parse.quote("/".join(parts), safe="/"), True
+    return quote("/".join(parts), safe="/"), True
 
 
 def _localise_sarif(doc, path, workspace):
@@ -402,14 +413,81 @@ def _set_output(name, value):
         pass
 
 
-def run(path, fmt, fail_on, sarif_file, profile, root=None):
+# --------------------------------------------------------------------------- #
+# DECISION — how ``baseline`` coexists with SARIF annotations (T-VHGATE.5).
+#
+# The tension is real and it is worth writing down rather than rediscovering.
+# ``--baseline`` on ``python3 -m einvoice.report`` is not a modifier of the
+# normal report: it switches the entrypoint into DIFF MODE, where stdout becomes
+# a wholly different document (``einvoice-conformance-diff/v1``) and the flag is
+# REFUSED outright alongside ``--format junit|sarif|gitlab|...`` — report.py's
+# own words, "--baseline emits a diff document and is not compatible with
+# --format <fmt>" — because those shapes have no diff projection. So "just add
+# --baseline to the SARIF leg" is not available: the engine will not do it, and
+# faking it here would mean writing a second diff, which this runner may never
+# do.
+#
+# RESOLVED AS: annotations and the build verdict are DIFFERENT JOBS, so they get
+# different engine invocations.
+#
+#   * Leg 1 (per-file ``--format sarif``), the SARIF merge and the ``sarif-file``
+#     output are UNTOUCHED when a baseline is set. A reviewer still sees every
+#     violation inline on the pull request, including the pre-existing ones —
+#     that is the whole point of adopting with a baseline: you want to SEE the
+#     legacy debt annotated, you just do not want it to fail the build today.
+#     Suppressing annotations to match the verdict would hide the backlog.
+#   * The VERDICT comes from ONE additional delegated run,
+#     ``python3 -m einvoice.report --baseline <report.json> --profile <p> <inv>``
+#     driven through the same :func:`_report_on` helper every other leg uses.
+#     Its exit code is returned as this process's exit code verbatim: 0 when no
+#     violation is NEW, 1 on a new fatal (or on a refusal it decided), 3 when the
+#     invoice could not be parsed. The ``fail-on`` tally still prints, because it
+#     is a true statement about what was annotated, but it no longer decides.
+#
+# Consequences accepted, in the open:
+#   * stdout keeps carrying EXACTLY ONE document — the caller's chosen
+#     ``format``. The diff document the delegated run emits is NOT appended
+#     there: a second JSON object on the same stream would break every consumer
+#     that pipes this Action's stdout, and inventing a merged "sarif+diff" shape
+#     would be a new output format. The gate result is reported as one
+#     ``einvoice-action:`` stderr line summarising the counts the engine's own
+#     diff document already states; users who want the full diff run the
+#     documented one-liner themselves.
+#   * The engine's stderr is passed through UNMODIFIED. Three refusals reach the
+#     user only this way and all three are the engine's to word, not ours:
+#     a baseline captured under a different ``--profile`` (a hard refusal since
+#     T-VHGATE.7 — note it is exit 2 through the ``einvoice`` CLI wrapper but
+#     exit 1 through THIS entrypoint, which has no separate usage code); a
+#     baseline that declares no profile at all (the shape ``einvoice validate
+#     --json`` writes), which only earns the engine's one-line ``note:`` and
+#     still diffs; and an unreadable / non-JSON / wrong-shape baseline file.
+#     Intercepting or rewording any of them would give the user two dialects for
+#     one failure.
+#   * The one refusal that is OURS to make is the multi-file case, below, because
+#     the engine never sees it: ``collect_files`` may fan a directory out into N
+#     invoices and a baseline is one invoice against one stored report.
+# --------------------------------------------------------------------------- #
+
+
+def run(path, fmt, fail_on, sarif_file, profile, root=None, baseline=""):
     """Execute the action. Returns the process exit code.
 
     Separated from :func:`main` so tests can drive it directly with explicit
     arguments (and so the argument plumbing stays trivial).
+
+    ``baseline`` is OPTIONAL and defaults to unset, so every existing caller
+    (including the tests, which drive this function directly) keeps its exact
+    behaviour. See the DECISION block above for what happens when it is set.
     """
     if root is None:
         root = find_root()
+    # An unset Action input interpolates to the EMPTY string, which is why
+    # action.yml can pass ``--baseline ""`` unconditionally: the unset case then
+    # takes byte-identically the same code path it took before this flag
+    # existed. Whitespace-only is treated as unset too (a workflow author who
+    # writes `baseline: ` means "off"); a real path is never meaningfully
+    # surrounded by whitespace.
+    baseline = (baseline or "").strip()
     offered = console_formats(root)
     if fmt not in offered:
         sys.stderr.write("error: unknown format %r (choose from %s)\n"
@@ -421,6 +499,19 @@ def run(path, fmt, fail_on, sarif_file, profile, root=None):
         return EXIT_FAIL
 
     files = collect_files(path)
+
+    # SINGLE-INVOICE DISCIPLINE. Refused HERE, before any work, because the
+    # engine cannot refuse what it is never shown: we would otherwise have to
+    # either loop the diff (N verdicts, no defined way to combine them) or
+    # invent an aggregate diff document — a second implementation. Name the real
+    # cause and the real remedy in one line, in the engine's own dialect.
+    if baseline and len(files) != 1:
+        sys.stderr.write(
+            "error: --baseline diffs ONE invoice against ONE stored report, but "
+            "%s selects %d invoice file(s); gate a corpus file-by-file in a CI "
+            "loop (one committed baseline per invoice) instead\n"
+            % (path, len(files)))
+        return EXIT_FAIL
 
     # Every artifact URI in the merged document is expressed relative to this
     # root and anchored to SRCROOT_ID, so a consumer that needs the absolute
@@ -525,6 +616,58 @@ def run(path, fmt, fail_on, sarif_file, profile, root=None):
         "einvoice-action: %d file(s), %d fatal, %d warning (fail-on=%s)\n"
         % (len(files), total_fatal, total_warning, fail_on))
 
+    if baseline:
+        # THE VERDICT LEG (see the DECISION block above). One delegated run of
+        # the real entrypoint in diff mode; its exit code IS this Action's exit
+        # code. `files` is exactly one element here — the refusal above
+        # guaranteed it.
+        #
+        # The baseline path crosses the cwd-changing subprocess boundary inside
+        # `args`, where _report_on does NOT absolutise it (it only absolutises
+        # the trailing invoice path). A workspace-relative baseline would then
+        # be resolved against the PACKAGE root and silently miss, so absolutise
+        # it here — the same discipline exec_path() applies to --path — and
+        # restore the caller's own spelling in the output with the same
+        # _present() helper, so the engine's messages quote the path the
+        # workflow author typed.
+        bexec = exec_path(baseline)
+        proc = _present(
+            _report_on(root, ["--baseline", bexec, "--profile", profile],
+                       files[0]),
+            bexec, display_path(baseline))
+        # Engine stderr verbatim: the profile-mismatch refusal, the
+        # undeclared-profile `note:`, and every unreadable-baseline message are
+        # the engine's to word. Never swallowed, never reworded.
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        try:
+            diff = json.loads(proc.stdout)
+        except ValueError:
+            diff = None
+        if not isinstance(diff, dict):
+            # A refusal (bad/mismatched baseline, unusable input): the engine
+            # wrote its reason to stderr above and produced no diff document.
+            sys.stderr.write(
+                "einvoice-action: baseline gate %s refused by "
+                "einvoice.report (exit %d); see the error above\n"
+                % (display_path(baseline), proc.returncode))
+        elif diff.get("error"):
+            # A well-formed diff document that reports the invoice itself could
+            # not be reduced to findings (exit 3). Quote the engine's field.
+            sys.stderr.write(
+                "einvoice-action: baseline gate %s could not validate %s: %s\n"
+                % (display_path(baseline), display_path(files[0]),
+                   diff["error"]))
+        else:
+            sys.stderr.write(
+                "einvoice-action: baseline %s -> %d new fatal, %d resolved "
+                "(this diff decides the build; the fail-on tally above "
+                "describes the annotations only)\n"
+                % (display_path(baseline),
+                   diff.get("new_fatal_count", 0),
+                   diff.get("resolved_count", 0)))
+        return proc.returncode
+
     if total_fatal > 0:
         return EXIT_FAIL
     if fail_on == "warning" and total_warning > 0:
@@ -555,9 +698,13 @@ def main(argv=None):
     parser.add_argument("--profile", default="xrechnung",
                         choices=("xrechnung", "en16931"),
                         help="validation profile (default xrechnung).")
+    parser.add_argument("--baseline", default="",
+                        help="prior JSON report to gate against; fail only on "
+                             "a NEW violation. Empty (the default) means no "
+                             "baseline gate. One invoice, one baseline.")
     args = parser.parse_args(argv)
     return run(args.path, args.fmt, args.fail_on, args.sarif_file, args.profile,
-               root=root)
+               root=root, baseline=args.baseline)
 
 
 if __name__ == "__main__":

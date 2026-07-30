@@ -47,6 +47,26 @@ inputs:
       BR-DE-* CIUS) or 'en16931' (core rules only).
     required: false
     default: 'xrechnung'
+  baseline:
+    description: >-
+      Path to a PRIOR JSON report to gate this run against — the regression
+      mode that lets a repository with a legacy invoice corpus adopt this
+      Action WITHOUT a day-one red build. Capture it once with
+      `python3 -m einvoice.report --profile <profile> --format json <invoice>`
+      and commit it. When set, the build fails (exit 1) only on a violation
+      that is NEW relative to that baseline; fatals already recorded in it are
+      tolerated (exit 0), so a baseline is a migration tool, not a conformance
+      verdict. The merged SARIF and the PR annotations are still produced in
+      FULL — the baseline decides the pass/fail verdict, not what is annotated,
+      and it replaces the fail-on tally as the verdict while it is set.
+      A baseline diffs ONE invoice against ONE stored report, so `path` must
+      select exactly one file; a directory is refused rather than aggregated.
+      The baseline must have been captured under the SAME `profile` this run
+      uses (the engine refuses a mismatch in its own words). A relative path
+      resolves against the same workspace directory `path` does.
+      Default '' — unset, no baseline gate, fail-on decides exactly as today.
+    required: false
+    default: ''
 
 outputs:
   sarif-file:
@@ -67,3 +87,4 @@ runs:
         --fail-on "${{ inputs.fail-on }}"
         --sarif-file "${{ inputs.sarif-file }}"
         --profile "${{ inputs.profile }}"
+        --baseline "${{ inputs.baseline }}"

@@ -28,6 +28,7 @@ fails per `fail-on`. It re-implements no rules: every verdict comes from
 | `fail-on` | `fatal` | Severity that fails the build. `fatal` = fail on any fatal violation (the entrypoint's own exit contract). `warning` = *also* fail when a warning-severity finding is present. |
 | `sarif-file` | `einvoice.sarif` | Path the merged SARIF document is written to. |
 | `profile` | `xrechnung` | `xrechnung` (EN 16931 core + the German `BR-DE-*` CIUS) or `en16931` (core rules only). |
+| `baseline` | `''` (unset) | Path to a prior JSON report to gate against, so the build fails **only on a NEW violation** and pre-existing fatals are tolerated — how a repo with a legacy corpus adopts this Action without a day-one red build. One invoice against one stored report. Annotations are still produced in full; the baseline replaces `fail-on` as the verdict. See [below](#adopting-a-legacy-corpus-the-baseline-gate). |
 
 ### Where a relative `path:` resolves
 
@@ -76,6 +77,96 @@ Result: `fail-on: fatal` fails only on fatals (exit 1) or unparseable files
 (exit 3); `fail-on: warning` additionally fails (exit 1) when any warning is
 present. An empty directory validates nothing and passes (exit 0), reported
 honestly in the log.
+
+## Adopting a legacy corpus: the `baseline` gate
+
+The problem this solves: you have invoices in the repo already, some of them
+fail today, and turning this Action on unconditionally means a red build on day
+one that nobody can fix in one sitting. `baseline:` gates the run against a
+**prior JSON report** instead of against zero: the build fails **only on a
+violation that is NEW relative to that report**.
+
+**Capture the baseline once and commit it.** The report format the diff reads is
+the entrypoint's own JSON:
+
+```bash
+python3 -m einvoice.report --profile xrechnung --format json invoices/2024-11.xml \
+  > ci/baseline/2024-11.json
+```
+
+Note the capture command **exits 1** if the invoice has a fatal — which is the
+normal case, since that is why you are capturing it. Under `set -e` you need
+`|| true`; the report on stdout is written either way.
+
+Then point the Action at it:
+
+```yaml
+- uses: verifyhash/verifyhash/einvoice/action@main
+  with:
+    path: invoices/2024-11.xml
+    profile: xrechnung
+    baseline: ci/baseline/2024-11.json
+```
+
+Worked example, with the numbers from the test fixture this behaviour is gated
+on. Take a clean XRechnung UBL invoice and delete its `<cbc:BuyerReference>`:
+that fires **BR-DE-15** (fatal), so `fail-on: fatal` would fail the build. With
+the baseline above captured from that same file, the Action exits **0** — one
+fatal is still annotated on the PR, zero of them are new. Now also delete the
+seller's `<cac:Contact>` block: that adds **BR-DE-2**, the diff reports
+`new_fatal_count: 1`, and the Action exits **1**. Nothing about the first fatal
+changed; only the second one is a regression.
+
+The job log states which leg decided:
+
+```
+einvoice-action: 1 file(s), 2 fatal, 0 warning (fail-on=fatal)
+einvoice-action: baseline ci/baseline/2024-11.json -> 1 new fatal, 0 resolved
+  (this diff decides the build; the fail-on tally above describes the
+  annotations only)
+```
+
+### Limits — read these before you rely on it
+
+- **A baseline is a migration tool, not a conformance verdict.** Exit 1 happens
+  only on a NEW fatal; every fatal already in the baseline is tolerated (exit
+  0) for as long as the baseline says so. A green build under `baseline:` means
+  "no worse than the day you captured it", never "conformant". Re-capture after
+  each cleanup or the tolerated set stays exactly as wide as it was on day one.
+- **One invoice against one stored report.** The diff is single-file by
+  construction. If `path:` selects anything other than exactly one invoice the
+  Action refuses with one error line and exits 1 — it does not loop the diff and
+  does not invent an aggregate diff document. Gate a corpus file-by-file in a CI
+  matrix or a shell loop, one committed baseline per invoice.
+- **The baseline must match `profile:`.** A baseline captured under a different
+  profile is a hard refusal (different rule sets would grade a flag change as a
+  regression), and the engine says so in its own words on stderr, naming both
+  profiles. This Action passes that message through unchanged and returns the
+  entrypoint's exit code — **1** here, though the same refusal is exit 2 through
+  the `einvoice` CLI, which has a separate usage code and this entrypoint does
+  not.
+- **A baseline captured with `einvoice validate --json` declares no profile.**
+  That shape still diffs, but the engine can only emit a one-line `note:` saying
+  the profile could not be checked. Prefer the `python3 -m einvoice.report
+  --profile <p> --format json` spelling above, which records the profile.
+- **Path discipline is the same as `path:`** — a relative `baseline:` resolves
+  against the directory the step runs in (`$GITHUB_WORKSPACE` on GitHub), never
+  against the Action's own checkout. See
+  [above](#where-a-relative-path-resolves).
+- **Annotations do not shrink.** The merged SARIF, the `sarif-file` output and
+  the PR annotations are produced in full whether or not a baseline is set: you
+  want to *see* the legacy debt, you just do not want it to fail the build
+  today. `fail-on` still prints its tally, and while `baseline:` is set that
+  tally describes the annotations only — it no longer decides the exit code.
+- **The diff document is not written to stdout.** stdout keeps carrying exactly
+  one document, the one `format:` asked for; the gate result is the
+  `einvoice-action:` stderr line shown above. Run
+  `python3 -m einvoice.report --baseline <report.json> --profile <p> --pretty
+  <invoice>` yourself to read the full `new_violations` /
+  `resolved_violations` diff.
+- **An unreadable, non-JSON or wrong-shape baseline fails the build** (exit 1)
+  with the engine's own message — it is never treated as "no baseline" and
+  never silently ignored.
 
 ## SARIF → inline annotations
 

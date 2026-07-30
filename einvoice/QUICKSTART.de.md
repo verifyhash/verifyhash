@@ -174,7 +174,71 @@ wird, falls dem installierten Build ein benötigtes Profil oder Format fehlt):
 python3 -m einvoice info --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'xrechnung' in d['profiles'] and 'sarif' in d['formats']"
 ```
 
-## 4. CI-Anbindung: kein Build mit kaputter Rechnung
+## 4. Ein weiterleitbarer Bericht auf Deutsch: `--format html` + `--lang de`
+
+Die Terminalausgabe ist für Sie. Für die Steuerberatung, die Buchhaltung oder
+den Lieferanten, der die Rechnung geschickt hat, erzeugt dieselbe CLI statt
+dessen ein Dokument. Der Befehl steht wörtlich so in
+[`QUICKSTART.md`](QUICKSTART.md):
+`einvoice validate --profile xrechnung --lang de --format html invoice.xml`
+
+**Was dabei herauskommt.** Ein einziges, in sich geschlossenes HTML-Dokument
+auf der Standardausgabe — leiten Sie es in eine Datei um, um es abzulegen oder
+an eine Mail zu hängen. Es lädt **keine externe Ressource** nach: das gesamte
+Styling steckt in einem eingebetteten `<style>`-Block, es gibt kein `<script>`,
+kein Bild, keine Web-Schrift, kein CDN, kein Tracking. Die Datei stellt sich
+also offline und in einem Archivordner in fünf Jahren noch genauso dar wie
+heute. Regel-IDs mit veröffentlichter Referenzseite sind als gewöhnliche Links
+hinterlegt; ein Link fordert nichts an, solange ihn niemand anklickt. Der
+Bericht enthält keinen Zeitstempel und keine unsortierte Aufzählung — zwei
+Läufe desselben Builds über dieselbe Rechnung liefern byte-identische Dateien.
+
+**Deutsch, mit `--lang de`.** Titel, Überschriften, Statusbanner und
+Feldbeschriftungen sind deutsch, die Deklaration lautet `<html lang="de">`, und
+jeder Befund trägt seinen Korrekturhinweis unter der Überschrift `Behebung`.
+Der Empfänger kann damit arbeiten, ohne Englisch lesen zu müssen.
+
+**Der Fußbereich belegt die Herkunft.** Er nennt die Engine-Version, die Zahl
+der geprüften Geschäftsregeln (Regelzahl) und den vollständigen 64-stelligen
+Attestierungs-Hash (SHA-256) — nie abgekürzt, denn ein gekürzter Hash lässt
+sich nicht nachrechnen. Diese Angaben werden nicht in den Bericht getippt,
+sondern aus derselben Nutzlast gelesen, die `einvoice info --json` ausgibt: Der
+Empfänger führt `einvoice info --json` auf seiner eigenen Installation aus und
+vergleicht. Stimmen die Werte überein, stammt der Bericht aus demselben Build,
+den er selbst laufen lässt; ein abweichender Attestierungs-Hash bedeutet einen
+anderen Build, nicht eine andere Rechnung. Was ein Build nicht ermitteln kann
+(der In-Browser-Validator etwa führt keine Attestierung mit), lässt der
+Fußbereich als Zeile weg, statt „unbekannt“ zu schreiben — er wird kürzer, nie
+falsch.
+
+**Vier ehrliche Grenzen**, dieselben, die [`README.md`](README.md) und
+[`EXIT-CODES.md`](EXIT-CODES.md) führen:
+
+- **Genau 50 der 297 Regeln tragen einen amtlichen deutschen Meldungstext**
+  (`message_de`) — die Katalogeinträge mit `de_source == "kosit"`, also die
+  Regeln, deren KoSIT-`<sch:assert>`-Text selbst deutsch ist (die deutsch
+  verfasste Familie `BR-DE-*`, `BR-DE-CVD-*`, `BR-TMP-*`, `BR-DEX`). Dieser
+  amtliche Satz wird Wort für Wort übernommen; maschinell übersetzt wird nichts.
+- **Ein Befund ohne amtlichen deutschen Satz behält seinen englischen
+  Originalsatz — sichtbar mit `[en]` markiert.** Sein Absatz ist zusätzlich mit
+  `lang="en"` ausgezeichnet, und eine Anmerkung im Dokument erklärt die
+  Markierung. Den maßgeblichen englischen Wortlaut zu zeigen ist ehrlicher, als
+  einen deutschen zu erfinden — ein unmarkierter englischer Satz mitten in
+  einem deutschen Dokument wäre das eigentliche Problem.
+- **Regeltitel und `Behebung`-Hinweise sind für alle 297 Regeln deutsch.** Die
+  Rückfallebene oben betrifft ausschließlich den Meldungstext. Der Bericht
+  vermerkt dabei **pro Regel**, woher das Deutsche stammt: bei 50 Regeln ist es
+  amtlicher KoSIT-Wortlaut, bei 247 eine Übersetzung dieses Projekts aus
+  unserer eigenen englischen Katalogzeile; alle 297 Korrekturhinweise sind
+  projekteigen formuliert, die 50 KoSIT-Regeln eingeschlossen. Erst diese
+  Kennzeichnung macht die Aussage belastbar — projekteigener Wortlaut wird nie
+  als der der Norm ausgegeben.
+- **Ein grüner Bericht ist keine Rechtskonformität.** Er heißt: keine
+  implementierte fatale Regel hat ausgelöst. Er heißt nicht „rechtsverbindlich
+  konforme XRechnung“ — der offizielle Validator des Empfängers bleibt der
+  letzte Schritt vor dem Einreichen.
+
+## 5. CI-Anbindung: kein Build mit kaputter Rechnung
 
 Für ein Repository voller Rechnungen liegt ein fertiges Gate-Skript bei
 (POSIX `sh`, keine Abhängigkeiten außer `python3`): es prüft rekursiv jede

@@ -155,7 +155,46 @@ ausschließlich den Meldungstext, nie Befunde, Exit-Codes oder das
 `--json`-Ergebnis (Details: Abschnitt „German-language messages“ in
 [`README.md`](README.md)).
 
-## 3. Was steckt in diesem Build?
+## 3. PDF-Rechnungen (ZUGFeRD / Factur-X): dieselbe CII, nur verpackt
+
+Eine hybride PDF/A-3-Rechnung trägt genau dasselbe
+`rsm:CrossIndustryInvoice`-XML als eingebetteten Anhang. Sie können den
+Container deshalb direkt demselben Kommando übergeben, das Sie oben schon
+benutzt haben: `einvoice validate invoice.pdf` holt den Anhang **allein mit
+der Standardbibliothek** heraus (kein PyPDF, kein Ghostscript, kein
+Netzzugriff) und bewertet ihn nach exakt denselben Regeln, die es auf dieses
+XML allein anwenden würde. Es ist also **keine zweite Engine**, sondern
+derselbe Prüflauf mit einer anderen Verpackung. Am mitgelieferten Fixture aus
+diesem Repository:
+
+| Kommando | Exit | Warum |
+| --- | --- | --- |
+| `einvoice validate corpus/pdf/facturx-valid.pdf` | `0` | konform unter dem Standardprofil `en16931` der CLI |
+| `einvoice validate --profile xrechnung corpus/pdf/facturx-valid.pdf` | `1` | 3 fatale Verletzungen (`BR-DE-23-b`, `BR-DE-31`, `BR-TMP-3`) + 2 Warnungen |
+| `einvoice validate corpus/pdf/no-embedded.pdf` | `3` | ein PDF ohne Embedded-Files-Namensbaum → `unsupported-container` |
+
+Ehrliche Grenzen, die Sie kennen sollten, bevor Sie das in CI verdrahten:
+
+- Der Extraktor ist ein PDF-Leser für den **klassischen Fall**. Verschlüsselte
+  PDFs, Cross-Reference-Stream-/Object-Stream-Layouts (PDF 1.5+ ohne
+  klassischen `trailer`), abgeschnittene Dateien und unbekannte Stream-Filter
+  lassen sich nicht öffnen. Diese Fälle enden mit Exit-Code `3`, dem
+  wörtlichen Token `unsupported-container` und einer Zeile, die den konkreten
+  Grund benennt — nie eine Vermutung und nie eine falsche `0`. In der Praxis
+  sind die PDF/A-3-Dateien, die echte ERP-Exporter erzeugen, der klassische
+  Fall; ein von einem Optimierer neu geschriebenes PDF möglicherweise nicht.
+- Gelesen wird nur die **erste** eingebettete Rechnungs-Dateispezifikation.
+- Die `FX-CONTAINER-*`-Prüfungen (`/AFRelationship`, `/AF`, das
+  XMP-Factur-X-Profil und seine Übereinstimmung mit der `CustomizationID` der
+  CII, die PDF/A-3-Kennzeichnung) prüfen die *Verpackung*, nicht die Rechnung.
+  Berichtet werden sie von der Report-Oberfläche
+  (`python3 -m einvoice.report <invoice.pdf>`), von `validate-batch` und von
+  `einvoice validate --format <fmt> <invoice.pdf>` — **nicht** in der
+  Standard-Textausgabe und nicht im `--json` des Einzeldatei-`validate`, das
+  das Rechnungsurteil ausgibt. Wer die Konformität der Verpackung braucht,
+  nimmt die Report-Oberfläche.
+
+## 4. Was steckt in diesem Build?
 
 Bevor Sie einem grünen Ergebnis trauen, fragen Sie das Werkzeug selbst, was
 es implementiert (nur lesend, Exit-Code `0`):
@@ -174,7 +213,7 @@ wird, falls dem installierten Build ein benötigtes Profil oder Format fehlt):
 python3 -m einvoice info --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'xrechnung' in d['profiles'] and 'sarif' in d['formats']"
 ```
 
-## 4. Ein weiterleitbarer Bericht auf Deutsch: `--format html` + `--lang de`
+## 5. Ein weiterleitbarer Bericht auf Deutsch: `--format html` + `--lang de`
 
 Die Terminalausgabe ist für Sie. Für die Steuerberatung, die Buchhaltung oder
 den Lieferanten, der die Rechnung geschickt hat, erzeugt dieselbe CLI statt
@@ -238,7 +277,7 @@ falsch.
   konforme XRechnung“ — der offizielle Validator des Empfängers bleibt der
   letzte Schritt vor dem Einreichen.
 
-## 5. CI-Anbindung: kein Build mit kaputter Rechnung
+## 6. CI-Anbindung: kein Build mit kaputter Rechnung
 
 Für ein Repository voller Rechnungen liegt ein fertiges Gate-Skript bei
 (POSIX `sh`, keine Abhängigkeiten außer `python3`): es prüft rekursiv jede
@@ -270,6 +309,39 @@ sh third_party/einvoice/ci/validate-invoices.sh invoices/
 Kopierfertige GitHub-Actions- und GitLab-CI-Definitionen (inklusive
 SARIF-Annotationen direkt im Pull Request) stehen in
 [`ci/README.md`](ci/README.md) — diese Seite dupliziert sie bewusst nicht.
+
+## 7. Ein ganzes Verzeichnis in einem Lauf: `validate-batch`
+
+Wenn nicht eine Rechnung, sondern ein Ordner geprüft werden soll, nimmt
+`validate-batch` ein Verzeichnis oder ein Glob und schreibt einen
+Sammelbericht. Die gängigste CI-Form ist JUnit, weil jeder Runner sie als
+Testergebnis anzeigt:
+
+```sh
+einvoice validate-batch --format junit invoices/ > junit.xml
+```
+
+Der Exit-Code des Laufs aggregiert die Einzelergebnisse: hat **irgendeine**
+Datei eine fatale Verletzung, ist er `1`; gab es ausschließlich Fehler ohne
+fatale Verletzung (nicht wohlgeformtes XML, nicht lesbarer Container), ist er
+`3`; bestehen alle Dateien — oder passt das Muster auf keine einzige Datei —,
+ist er `0`. Die vollständige, gegen die echte CLI gemessene Tabelle mit allen
+Codes steht in [`EXIT-CODES.md`](EXIT-CODES.md); diese Seite wiederholt sie
+bewusst nicht.
+
+Zwei ehrliche Grenzen:
+
+- **`validate-batch` akzeptiert nur `json`, `junit` und `text`.** Die übrigen
+  sechs Formate beschreiben *eine* Rechnung — ein SARIF-Lauf über ein
+  Artefakt, ein Code-Quality-Array, eine HTML-Seite, ein Badge —, deshalb ist
+  ein Verzeichnis unter diesen Formaten ein Bedienfehler (Exit-Code `2`),
+  dessen Meldung das Kommando für die Einzeldatei nennt, statt eine
+  Aggregatform zu erfinden.
+- **`--baseline` wird auf `validate-batch` bewusst abgelehnt** (Exit-Code `2`,
+  mit der Meldung, dass der Diff genau eine Rechnung gegen genau einen
+  gespeicherten Report vergleicht und nur bei `validate` gilt). Ein Korpus
+  wird deshalb Datei für Datei in einer CI-Schleife gegated, nicht in einem
+  Batch-Lauf.
 
 ## Weiterführend (englisch)
 

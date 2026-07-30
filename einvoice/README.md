@@ -661,6 +661,34 @@ DTD/XXE/resource-hardened parser used for on-disk files — piping in does **not
 get a relaxed parse path (see [`SECURITY.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/SECURITY.md)). `receipt` reads a
 file only.
 
+**`receipt --issued-at <value>`** (also `--issued-at=<value>`) — record **when
+the grading happened**, using a value **you** supply. The tool never invents one
+and never reads a clock: an unstamped receipt is deliberate (a receipt that
+timestamped itself proves nothing to the recipient — the tool could write any
+date it liked), whereas a value your CI job took from its own start-time record
+is a claim the recipient can cross-check against your job log. Pass whatever
+string that record gives you; the CLI stores it verbatim and imposes no date
+format, because the receipt shape never defined one:
+
+```
+$ einvoice receipt --issued-at 2026-01-02T03:04:05Z invoice.xml
+{"content_sha256":"44b7f354…","receipt":{…,"issued_at":"2026-01-02T03:04:05Z",…}}
+```
+
+`issued_at` is an ordinary field of the **hashed** body, so supplying it
+**changes `content_sha256`** — the same invoice stamped `2026-01-02T03:04:05Z`
+and stamped `2026-01-03T…` are two different, each internally consistent,
+receipts, and `receipt --verify` rejects any later edit to the stamp. Omit the
+flag and nothing moves: the receipt is byte-identical to what this tool has
+always emitted and carries **no `issued_at` key at all**. The flag is a usage
+error (exit `2`) on `validate` / `validate-batch` / `info` and alongside
+`receipt --verify`, which only re-hashes an existing document and writes no
+field. Honest limit, unchanged by the stamp: this is tamper-**evident**, not
+tamper-proof — the date is only as trustworthy as whoever ran the command, and
+an attacker who rewrites the body *and* recomputes the hash produces a forged
+receipt that still verifies (see `RECEIPT-VERIFICATION.md`). What the stamp buys
+you is that the date cannot be changed *afterwards* without breaking the hash.
+
 **`receipt --verify <receipt.json>`** — the one-command integrity check for a
 receipt `einvoice receipt` previously emitted. It re-hashes the receipt's
 canonical body with the *exact same* canonicalizer that built it and compares to

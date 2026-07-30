@@ -4,7 +4,7 @@ Usage:
     einvoice validate <invoice.xml|invoice.pdf|-> [--json] [--format=<fmt>] [--quiet] [--profile=en16931|xrechnung] [--lang=en|de]
     einvoice validate-batch <dir|glob> [--json] [--format=<fmt>] [--quiet] [--profile=en16931|xrechnung] [--lang=en|de]
     einvoice --explain <RULE-ID> [--lang=en|de]
-    einvoice receipt  <invoice.xml> [--profile=en16931|xrechnung]
+    einvoice receipt  <invoice.xml> [--profile=en16931|xrechnung] [--issued-at=<value>]
     einvoice receipt  --verify <receipt.json>
     einvoice info [--json]
     einvoice --show-config
@@ -199,6 +199,16 @@ Subcommands:
                ``recomputed`` / ``stored`` / ``path`` / ``display_path``)
                instead of the human lines; the exit code is unchanged, and the
                usage-error leg still emits only its ``error:`` stderr line.
+               ``receipt --issued-at <value>`` (or ``--issued-at=<value>``)
+               records a CALLER-SUPPLIED grading timestamp as the optional
+               ``issued_at`` body field. The tool never invents one and never
+               reads a clock: the value is whatever the caller passes (e.g. the
+               CI job's own recorded start time), which is exactly what makes it
+               checkable by the recipient. It is hashed into the body like every
+               other field, so it changes ``content_sha256``; omit the flag and
+               the receipt is byte-identical to before, with no ``issued_at``
+               key at all. Valid only when BUILDING a receipt — a usage error
+               (exit 2) on any other subcommand and alongside ``--verify``.
 
 Profiles:
     en16931 (default)  the EN 16931 core business rules
@@ -311,7 +321,7 @@ USAGE = ("usage: %(p)s validate <invoice.xml|invoice.pdf|-> "
          "[--json] [--format=<fmt>] [--quiet] [--profile=en16931|xrechnung] "
          "[--lang=en|de] [--fail-on=fatal|warning|information]\n"
          "       %(p)s receipt <invoice.xml> "
-         "[--profile=en16931|xrechnung]\n"
+         "[--profile=en16931|xrechnung] [--issued-at=<value>]\n"
          "       %(p)s receipt --verify <receipt.json> [--json]\n"
          "       %(p)s info [--json]\n"
          "       %(p)s --explain <RULE-ID> [--lang=en|de]\n"
@@ -456,6 +466,24 @@ ENTRY_POINT_CAPABILITIES = {
             "validate-batch / receipt / info because a diff compares ONE "
             "invoice against ONE stored report, exactly as a delegated "
             "--format is refused outside the validating subcommands."),
+    },
+    "issued-at": {
+        "accepted_by": ("einvoice",),
+        "why": (
+            "Console script ONLY, since T-VHRCPT.2. It records the "
+            "CALLER-supplied grading timestamp as the receipt body's optional "
+            "issued_at field (einvoice.receipt.build_receipt has taken it "
+            "since the receipt shape was defined; this is the argv door to "
+            "it). einvoice.report does not accept it because it emits "
+            "conformance REPORTS and diffs, never a receipt — there is no "
+            "hashed body for the value to live in. Narrower still on this "
+            "surface: it is refused on validate / validate-batch / info and "
+            "alongside receipt --verify (which only re-hashes an existing "
+            "document and must change no field), in the same voice the "
+            "--baseline row above uses. No clock is ever consulted and no "
+            "default is generated: a receipt that stamped itself would prove "
+            "nothing to the recipient, so the value is the caller's or it is "
+            "absent."),
     },
     "explain": {
         "accepted_by": ("einvoice", "einvoice.report"),
@@ -638,7 +666,11 @@ HELP = (
     "                             3 = unreadable input\n"
     "  validate-batch <dir|glob>  validate every matching invoice and summarise\n"
     "  receipt <invoice.xml>      emit a JSON conformance receipt for one invoice\n"
-    "                             (receipt --verify <receipt.json> re-checks one)\n"
+    "                             (receipt --verify <receipt.json> re-checks one).\n"
+    "                             --issued-at <value> records a CALLER-supplied\n"
+    "                             grading timestamp in the hashed body; no clock\n"
+    "                             is read and none is invented, and omitting it\n"
+    "                             leaves the receipt exactly as before\n"
     "  info                       print read-only build/version metadata; run nothing\n"
     "  --explain <RULE-ID>        print the remediation-catalog entry for ONE rule\n"
     "                             id seen in a failure (what it requires, the BT/BG\n"
@@ -1604,6 +1636,19 @@ def _main(argv=None):
     # document in the wheel. Parsed globally like --profile/--lang, RESTRICTED
     # to ``validate`` below. See :data:`ENTRY_POINT_CAPABILITIES`.
     baseline_path = None
+    # --issued-at carries the CALLER's grading timestamp into the receipt body
+    # as the already-defined optional ``issued_at`` field (see
+    # einvoice.receipt.build_receipt). Deliberately caller-supplied: a receipt
+    # that stamped itself with its own wall clock would tell the recipient
+    # nothing, while a value taken from the CI job's own clock record is a
+    # claim the recipient can check against something else. So NOTHING here
+    # reads a clock, and there is no "use now" spelling — ``None`` means the
+    # flag was absent and the receipt keeps today's exact bytes (no key at
+    # all). Parsed globally like --baseline, RESTRICTED to ``receipt`` BUILD
+    # below. The value is passed through verbatim: this repo has no timestamp
+    # convention to impose, so only an empty/missing value is refused (it
+    # would put an empty string in a hashed body and mean nothing).
+    issued_at = None
     # Did the USER type --lang / --fail-on on this command line? The resolved
     # values below always have a value (config or built-in default), so these
     # two booleans are the only way to tell "asked for" from "defaulted" — and
@@ -1627,6 +1672,24 @@ def _main(argv=None):
             continue
         if a.startswith("--baseline="):
             baseline_path = a.split("=", 1)[1]
+            i += 1
+            continue
+        # Both spellings, exactly as --baseline above: the space form and the
+        # ``=`` form must be interchangeable, so a Makefile and a shell script
+        # produce the same receipt bytes.
+        if a == "--issued-at":
+            if i + 1 >= len(args):
+                sys.stderr.write(
+                    "error: --issued-at needs a value: the grading timestamp "
+                    "to record in the receipt body (you supply it — the tool "
+                    "never reads a clock), e.g. einvoice receipt --issued-at "
+                    "2026-01-02T03:04:05Z invoice.xml\n" + USAGE + "\n")
+                return EXIT_USAGE
+            issued_at = args[i + 1]
+            i += 2
+            continue
+        if a.startswith("--issued-at="):
+            issued_at = a.split("=", 1)[1]
             i += 1
             continue
         if a == "--format":
@@ -1811,6 +1874,42 @@ def _main(argv=None):
             "and is only valid for validate\n%s\n" % USAGE)
         return EXIT_USAGE
 
+    # ``--issued-at`` is the same discipline again, one subcommand over: the
+    # value becomes a field of a receipt BODY, so it means something only where
+    # a body is being built. Refused — never swallowed — on validate /
+    # validate-batch / info (none of which emit a receipt) and, below, on
+    # ``receipt --verify``. Both refusals name the flag AND the one place it
+    # belongs, so the reader is told where to move it rather than just that
+    # they were wrong.
+    if issued_at is not None and not (args and args[0] == "receipt"):
+        sys.stderr.write(
+            "error: --issued-at stamps the caller-supplied grading timestamp "
+            "into a receipt body and is only valid for receipt\n%s\n" % USAGE)
+        return EXIT_USAGE
+
+    # ``receipt --verify`` is a pure recompute-and-compare over a document that
+    # already exists: it changes no field, so a value to WRITE into a body has
+    # no meaning there. Accepting it silently would be worse than refusing —
+    # the caller would believe a stamp landed on a receipt that was only read.
+    if issued_at is not None and verify:
+        sys.stderr.write(
+            "error: --issued-at applies to building a receipt, not to receipt "
+            "--verify, which only re-hashes an existing receipt and changes no "
+            "field (drop --verify to build a stamped receipt)\n%s\n" % USAGE)
+        return EXIT_USAGE
+
+    # An empty value would put an empty string in the hashed body and assert
+    # nothing. Refuse it here rather than inventing a date FORMAT to validate
+    # against: this repo has no timestamp convention, and imposing one would be
+    # policy the receipt shape never declared.
+    if issued_at is not None and not issued_at.strip():
+        sys.stderr.write(
+            "error: --issued-at needs a non-empty value: the grading timestamp "
+            "to record in the receipt body (you supply it — the tool never "
+            "reads a clock), e.g. einvoice receipt --issued-at "
+            "2026-01-02T03:04:05Z invoice.xml\n%s\n" % USAGE)
+        return EXIT_USAGE
+
     # Flags that mean nothing to a machine-facing diff document are REFUSED,
     # never swallowed (:data:`ENTRY_POINT_CAPABILITIES`). Only an EXPLICIT flag
     # is refused: a project whose .einvoice.toml sets lang/fail-on for its
@@ -1984,7 +2083,11 @@ def _main(argv=None):
             # gate a build. Not-well-formed input is folded into a FAIL receipt by
             # build_receipt, so nothing here raises NotWellFormed. --quiet does
             # not apply to receipt (the receipt is the whole output).
-            receipt = build_receipt(path, profile=profile)
+            # ``issued_at=None`` (the flag absent) is the historical call
+            # verbatim: build_receipt omits the key entirely, so the bytes and
+            # the content_sha256 are unchanged. A supplied value goes into the
+            # canonical body and therefore into the hash — which is the point.
+            receipt = build_receipt(path, profile=profile, issued_at=issued_at)
             sys.stdout.write(canonical_json(receipt) + "\n")
             return (EXIT_OK if receipt["receipt"]["verdict"] == "PASS"
                     else EXIT_FAIL)

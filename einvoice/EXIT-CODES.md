@@ -319,6 +319,50 @@ Scope and invariants:
   a machine document with no human summary to translate, and its threshold is
   fixed at "a new fatal".
 
+## `receipt --issued-at <value>` — caller-supplied grading time, no new code (additive)
+
+`einvoice receipt --issued-at <value> invoice.xml` (the `--issued-at=<value>`
+form is identical) writes the optional `issued_at` field into the receipt body.
+**You supply the value; the tool never invents one and never reads a clock.**
+That is the whole design: a receipt that timestamped itself would assert only
+that the tool was willing to write a date, while a value your CI job took from
+its own start-time record is a claim the recipient can cross-check against your
+job log. There is no "use the current time" spelling, and there never will be.
+
+```
+einvoice receipt invoice.xml                                     # unstamped, as always
+einvoice receipt --issued-at 2026-01-02T03:04:05Z invoice.xml    # stamped
+einvoice receipt --issued-at "$CI_JOB_STARTED_AT" invoice.xml    # the CI form
+```
+
+The value is stored **verbatim**. No date format is imposed or checked: the
+`einvoice-conformance-receipt/1` shape never defined one, so validating against
+an invented convention would be policy this tool has no business minting. Only
+an empty or missing value is refused (an empty string in a hashed body asserts
+nothing).
+
+`issued_at` is an ordinary field of the **hashed** canonical body, so supplying
+it **changes `content_sha256`**; the same invoice stamped with two different
+values yields two different, each internally consistent, receipts, and
+`receipt --verify` rejects a stamp edited after the fact (add / remove / alter
+`issued_at` are three of the mutations `test_receipt_tamper.py` drives). Omit
+the flag and **nothing moves**: the output is byte-identical to every earlier
+release and carries no `issued_at` key at all.
+
+**This mints no new exit code.** A stamped build lands on the same `0` (PASS) /
+`1` (FAIL) rows as an unstamped one. The only additional way to reach `2`:
+
+| Code | When, with `--issued-at` | Stream |
+|------|--------------------------|--------|
+| `2` | `--issued-at` with **no value** (it was the last argument) or an **empty** value; or the flag on a subcommand that builds no receipt body — `validate`, `validate-batch`, `info` — or alongside `receipt --verify`, which only re-hashes an existing document and writes no field. Each is one actionable `error:` line naming both `--issued-at` and `receipt`, never a traceback, and no receipt is emitted. | stderr: one `error:` line plus the `usage:` banner. stdout empty. |
+
+Honest limit (unchanged by the stamp): a receipt is tamper-**evident**, not
+tamper-proof. The date is only as trustworthy as whoever ran the command, and an
+attacker who rewrites the body *and* recomputes `content_sha256` produces a
+forged receipt that still verifies — see `RECEIPT-VERIFICATION.md`. What the
+stamp buys is that the date cannot be changed *afterwards* without breaking the
+hash.
+
 ## `--explain <RULE-ID> [--lang=en|de]` — catalog lookup, no new code (additive)
 
 `einvoice --explain BR-CO-15` prints the `remediation_catalog.json` entry for

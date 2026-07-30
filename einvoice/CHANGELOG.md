@@ -11,6 +11,99 @@ Versions here are the single source of truth together with
 (`__version__`); `test_release_discipline.py` fails the build if the three
 ever diverge.
 
+## [0.2.10] - 2026-07-30
+
+A **one-commit release**, cut for a single reason: the published 0.2.9 wheel
+prints its German-provenance disclosure in English inside a German conformance
+report. That disclosure is the sentence a German reader uses to decide whether
+the German in front of them is the standard or is us, so leaving it in English
+in the artifact people actually install was the one place this product's
+honesty pitch did not hold. PyPI versions are immutable, so the only route from
+the fixed tree to an installer is a new number.
+
+**Grading is unchanged.** The engine still fires 297 rules, the same rule ids on
+the same profiles; no rule was added, removed or altered, no exit code moved, no
+report format, key or default changed, and no attestation figure differs. The
+wheel-side payload is exactly one commit — `ba568ea` — pinned as a range so it
+still means the same thing next year:
+
+```
+git diff --stat 61430aa..ba568ea -- einvoice/einvoice/   # report.py, +117/-35
+```
+
+`receipt --issued-at` shipped in 0.2.9 and is **not** re-announced here.
+
+### Fixed
+
+- **The German conformance report's provenance disclosure is now German.**
+  Every *catalogued* finding in a `--lang de` report carries one line saying
+  where that rule's German came from — either *"official KoSIT XRechnung `<sch:assert>`
+  text (verbatim); fix = project translation"* or *"project-authored
+  translation of the English wording; no official German text exists for this
+  rule"*. Through 0.2.9 that line, and the `german:` caption in front of it,
+  were English: English islands inside an `<html lang="de">` document, whose
+  entire audience is the reader we do not assume reads English. A disclosure
+  its audience cannot read discharges nothing. `GERMAN_PROVENANCE` is now keyed
+  by output language first (`{"en": {...}, "de": {...}}`), and **both** call
+  sites resolve through one accessor, `_german_provenance(de_source, lang)` —
+  `build_html`'s document language and `format_explain`'s `--lang` — so the two
+  surfaces cannot drift into two wordings. In the German HTML report the whole
+  paragraph, caption included (`Deutsche Fassung:` rather than `german:`), is
+  German and correctly drops the `lang="en"` marker. **The English report did
+  not change**: rendered over the same invoice, 0.2.9's and 0.2.10's English
+  HTML documents differ in exactly two lines, both in the provenance footer —
+  the engine version and the attestation digest, which move on every release by
+  construction. `test_lang.py` pins the German side (three `<p class="note">
+  Deutsche Fassung: …` paragraphs and no `<p class="note" lang="en">` left in
+  the document).
+- The German sentences are **project-authored chrome, not translated at run
+  time and not rule text.** They are looked up from a committed table, the same
+  way every other German byte the tool prints is, and they restate the English
+  row claim for claim: nothing was added, softened, or turned into a
+  legal-conformance claim. The field names they quote (`requires`, `fix`) stay
+  English because those are the literal `--explain` field labels, which are
+  English by documented convention in both languages — and for the same reason
+  `format_explain`'s aligned label stays `german` while only its value is
+  translated.
+- **The fallbacks stay visibly English, on purpose.** An unrecognised
+  `de_source` tag still reports itself in English (`de_source %r — provenance
+  not recognised`): that diagnostic names a bug in our own catalog, not
+  something a German reader should be asked to act on. A language row we do not
+  have falls back to the English sentence with the visible `" [en]"` suffix
+  `_chrome` already uses, so an incomplete translation *looks* partly English
+  rather than silently being it. Both cases keep `lang="en"` in the HTML, so
+  the document never claims to be more German than it is.
+
+### Not in this wheel
+
+- Two other changes landed in the repository between 0.2.9 and this cut and
+  reach users **only through the public repository**, never through `pip
+  install`: a `baseline` input on the GitHub Action (`61b7c5a`) and a German
+  quickstart page for the HTML report (`QUICKSTART.de.md`, `48cf45f`). The
+  wheel is the engine and nothing else — measured on the published 0.2.9
+  artifact installed into a clean venv,
+  `importlib.metadata.distribution("verifyhash-einvoice").files` holds the
+  `einvoice/` package's 19 `.py` modules, `einvoice/attestation.json`,
+  `einvoice/remediation_catalog.json`, `einvoice/py.typed`, the `einvoice`
+  console script and the `dist-info/` metadata (`METADATA`, `RECORD`, `WHEEL`,
+  `entry_points.txt`, `licenses/LICENSE`, `licenses/NOTICE`) — and nothing
+  else. No markdown file, no `action/`, no `ci/` and no `examples/` is in it,
+  so upgrading gets you none of them.
+- The regenerated attestation digest differs from 0.2.9's for exactly one
+  reason: `package.version` and the purl are inside the hashed body. No
+  coverage figure, rule count, corpus digest or artifact hash moved — that is
+  the version string changing, not the engine.
+- **The in-browser bundle under `www/validate/engine/` already carries this
+  fix.** `einvoice/report.py` and `www/validate/engine/report.py` are
+  byte-identical — check it with `cmp einvoice/einvoice/report.py
+  einvoice/www/validate/engine/report.py` — and `ba568ea` rewrote both, so the
+  browser validator has rendered the German disclosure in German since that
+  commit. The only bundle byte this release moves is the version string in
+  `www/validate/engine/__init__.py` and its SHA-256 in
+  `www/validate/engine/manifest.json`. That directory still has to be deployed
+  as a whole; the page verifies its own manifest pin and hard-stops on a
+  partial copy.
+
 ## [0.2.9] - 2026-07-30
 
 A **reporting and licence release**, and the first since 0.2.7 that changes

@@ -453,6 +453,30 @@ LANDING_CLAIMS = {
         "RECEIPT-VERIFICATION.md, checkout-only, never linked); it is a "
         "record and not a certificate of any kind; and it carries no "
         "wall-clock time by default, which is what makes it byte-reproducible",
+    "german-html-report":
+        "the German archivable conformance report, one slug for the two "
+        "flags that make it: `einvoice validate --profile xrechnung "
+        "--lang de --format html <invoice.xml>` writes ONE self-contained "
+        "HTML document — inline <style>, no script, no image, no web font, "
+        "no CDN, no tracker, no wall-clock timestamp — so it still renders "
+        "offline out of an archive folder years later and two runs over the "
+        "same invoice are byte-identical; and `--lang de` renders it AS a "
+        "German document: German title, headings, status banner and labels, "
+        "`<html lang=\"de\">`, and on every finding a German rule TITLE and "
+        "a German `Behebung` FIX INSTRUCTION. It carries a provenance "
+        "footer — engine version, asserted rule count, and the full 64-hex "
+        "attestation digest, never abbreviated — read from the same payload "
+        "`einvoice info --json` prints, so the RECIPIENT can recompute the "
+        "numbers on their own installation instead of trusting ours. "
+        "Stated with the coverage that makes it honest, and the two counts "
+        "must never be flattened into one: EXACTLY 50 of the 297 rules "
+        "carry the OFFICIAL KoSIT German assert text (`message_de`, the "
+        "catalog entries with `de_source == \"kosit\"`), and a finding "
+        "outside that set keeps its authoritative English sentence VISIBLY "
+        "marked `[en]` rather than machine-translated; German rule TITLES "
+        "and FIX HINTS exist for all 297, and the document marks PER RULE "
+        "whether that German is official KoSIT wording or a translation "
+        "this project wrote (README.md's `--lang` section, EXIT-CODES.md)",
     # --- deliberately single-locale (declared in the parity allowlist) -----
     "no-german-rule-pages":
         "DE only: there are deliberately no per-rule German pages; the "
@@ -1745,6 +1769,76 @@ def render_landing():
                "inside it means &ldquo;no implemented fatal rule fired&rdquo;, "
                "not &ldquo;certified legally conformant&rdquo;")
       + ".</p>")
+    # GERMAN ARCHIVABLE CONFORMANCE REPORT (T-VHDE.4). The one artifact we
+    # make that a German company actually forwards to a second person — a
+    # single self-contained HTML file, written in German, with a footer the
+    # recipient can recompute — was stated on NEITHER landing page: `--lang
+    # de` appeared only inside the per-rule CLI-message sentence. The two
+    # German counts below are load-bearing and must never be merged: 50 is
+    # the number of OFFICIAL KoSIT `message_de` strings; 297 is the number
+    # of German rule TITLES and FIX HINTS. Different fields, different
+    # numbers — conflating them is the exact falsehood four earlier commits
+    # had to delete (see README.md's `--lang` section). The green-verdict
+    # meaning REUSES the existing green-not-legal-conformance slug; it is
+    # never restated in fresh words. Nothing here may be read as a claim
+    # about the in-browser validator, which does not render German reports.
+    w("<p><strong>A report you can forward.</strong> The terminal summary is "
+      "for you. The person who has to act on it is usually someone else "
+      "&mdash; the supplier who sent the file, or the accountant who has to "
+      "file it &mdash; and neither of them is going to run a CLI. "
+      + _claim("german-html-report",
+               "<code>--format html</code> turns the same run into a "
+               "<em>self-contained</em> conformance document: one HTML file "
+               "on stdout with all of its styling inline and <strong>no "
+               "external reference at all</strong> &mdash; no script, no "
+               "image, no web font, no CDN, no tracker &mdash; and no "
+               "wall-clock timestamp, so it renders the same way offline out "
+               "of an archive folder in five years, and two runs over the "
+               "same invoice produce byte-identical files. Add "
+               "<code>--lang de</code> and it is a <em>German</em> document: "
+               "German title, headings, status banner and field labels, "
+               "<code>&lt;html lang=\"de\"&gt;</code> so the declaration "
+               "matches the content, and on every finding a German rule "
+               "title and a German <code>Behebung</code> fix instruction. "
+               "Its footer records the provenance of the verdict &mdash; the "
+               "engine version, the number of business rules asserted, and "
+               "the full 64-character attestation digest, never truncated, "
+               "because a shortened hash cannot be recomputed &mdash; and "
+               "those values are not typed into the report but read from the "
+               "same payload <code>einvoice info --json</code> prints, so "
+               "the recipient runs <code>einvoice info --json</code> on "
+               "their own installation and checks the numbers instead of "
+               "trusting ours. A value a build genuinely cannot determine is "
+               "left out as a whole line rather than filled in with "
+               "&ldquo;unknown&rdquo;: the footer gets shorter, never wrong")
+      + ":</p>")
+    w("<pre><code>einvoice validate --profile xrechnung --lang de "
+      "--format html invoice.xml &gt; bericht.html</code></pre>")
+    w("<p>Two different numbers govern how German that document is, and they "
+      "are about two different fields. <strong>Exactly 50 of the 297 "
+      "rules</strong> carry an <em>official</em> German message: the "
+      "catalog entries tagged <code>de_source == \"kosit\"</code>, whose "
+      "vendored KoSIT <code>&lt;sch:assert&gt;</code> text is itself German "
+      "(the German-authored <code>BR-DE-*</code> / <code>BR-DE-CVD-*</code> "
+      "/ <code>BR-TMP-*</code> / <code>BR-DEX</code> family), taken over "
+      "word for word. A finding outside those 50 keeps the authoritative "
+      "English sentence and <em>says so</em>: the paragraph is marked "
+      "<code>[en]</code>, tagged <code>lang=\"en\"</code>, and a note in the "
+      "document explains the marker &mdash; showing the binding original is "
+      "more honest than inventing a German sentence for a rule the standard "
+      "never wrote one for. The rule <strong>titles</strong> and the "
+      "<code>Behebung</code> <strong>fix hints</strong> are a separate "
+      "matter: those are German for <strong>all 297</strong> rules, and the "
+      "report records <em>per rule</em> where that German came from &mdash; "
+      "official KoSIT wording for the 50, a translation this project wrote "
+      "for the remaining 247 (every one of the 297 fix hints is ours, the "
+      "50 included). That per-rule marking is the whole point: our prose is "
+      "never handed to a reader as the standard's. "
+      + _claim("green-not-legal-conformance",
+               "And a green report is not legal conformance &mdash; it means "
+               "&ldquo;no implemented fatal rule fired&rdquo;, not "
+               "&ldquo;certified legally conformant&rdquo;")
+      + ".</p>")
     w("<p>Everything is free and open source (Apache-2.0). Start here:</p>")
     w('<ul class="rules">')
     w('<li><a href="%s">Repository README</a> — install '
@@ -2477,9 +2571,11 @@ def render_de():
       "setzt der Pr&uuml;fer <strong>297 Gesch&auml;ftsregeln</strong> durch; "
       "jede ist differentiell gegen die offiziellen "
       "CEN-/KoSIT-Schematron-Artefakte bewiesen, mit 0 Abweichungen. Das "
-      "Ergebnis kommt dreifach: als menschenlesbare Zusammenfassung, als "
-      "<strong>Exit-Code</strong> (das, worauf ein CI-Gate reagiert) und als "
-      "<code>--json</code>-Maschinenprotokoll.</p>")
+      "Ergebnis kommt vierfach: als menschenlesbare Zusammenfassung, als "
+      "<strong>Exit-Code</strong> (das, worauf ein CI-Gate reagiert), als "
+      "<code>--json</code>-Maschinenprotokoll und &mdash; mit "
+      "<code>--format html</code> &mdash; als weiterleitbares "
+      "Berichtsdokument (weiter unten).</p>")
     w("<p>Die Fehlermeldungen gibt es auch auf Deutsch: mit "
       "<code>--lang de</code> zeigt die CLI zu jeder Regel den deutschen "
       "Korrekturtext &mdash; wo das offizielle KoSIT-Artefakt einen deutschen "
@@ -2747,6 +2843,85 @@ def render_de():
                "gr&uuml;nes Ergebnis darin hei&szlig;t nur <em>keine "
                "implementierte fatale Regel hat ausgel&ouml;st</em> &mdash; "
                "nicht &bdquo;rechtsverbindlich konforme XRechnung&ldquo;")
+      + ".</p>")
+
+    # DEUTSCHER, ARCHIVIERBARER KONFORMITAETSBERICHT (T-VHDE.4) — deutsche
+    # Fassung des englischen Absatzes, gleicher Claim-Slug. UEBERSETZTE
+    # PROSA, kein neuer deutscher REGELTEXT (c&d 14): jede Zahl und jede
+    # Aussage steht so bereits in QUICKSTART.de.md / README.md /
+    # EXIT-CODES.md. Die beiden Zahlen sind tragend und duerfen NIE
+    # vermischt werden: 50 = amtlicher KoSIT-Meldungstext (message_de),
+    # 297 = deutsche Regeltitel und Behebungshinweise. Der gruene Befund
+    # nutzt den BESTEHENDEN Slug green-not-legal-conformance. Ueber den
+    # Browser-Validator wird hier nichts behauptet.
+    w("<p><strong>Ein Bericht zum Weiterleiten.</strong> Die Terminalausgabe "
+      "ist f&uuml;r Sie. Wer die Rechnung korrigieren muss, ist meist jemand "
+      "anderes &mdash; der Lieferant, der sie geschickt hat, oder die "
+      "Steuerberatung, die sie ablegt &mdash;, und keiner von beiden startet "
+      "daf&uuml;r eine Kommandozeile. "
+      + _claim("german-html-report",
+               "<code>--format html</code> macht aus demselben Lauf ein "
+               "<em>in sich geschlossenes</em> Konformit&auml;tsdokument: "
+               "eine einzige HTML-Datei auf der Standardausgabe, das "
+               "gesamte Styling eingebettet und <strong>keine einzige "
+               "externe Ressource</strong> &mdash; kein Skript, kein Bild, "
+               "keine Web-Schrift, kein CDN, kein Tracking &mdash; und kein "
+               "Zeitstempel, also stellt sie sich offline aus einem "
+               "Archivordner in f&uuml;nf Jahren noch genauso dar, und zwei "
+               "L&auml;ufe &uuml;ber dieselbe Rechnung liefern "
+               "byte-identische Dateien. Mit <code>--lang de</code> ist es "
+               "ein <em>deutsches</em> Dokument: Titel, &Uuml;berschriften, "
+               "Statusbanner und Feldbeschriftungen deutsch, die "
+               "Deklaration <code>&lt;html lang=\"de\"&gt;</code>, und zu "
+               "jedem Befund ein deutscher Regeltitel und ein deutscher "
+               "Korrekturhinweis unter der &Uuml;berschrift "
+               "<code>Behebung</code>. Der Fu&szlig;bereich belegt die "
+               "Herkunft des Ergebnisses &mdash; Engine-Version, Zahl der "
+               "durchgesetzten Gesch&auml;ftsregeln und der vollst&auml;ndige "
+               "64-stellige Attestierungs-Hash, nie abgek&uuml;rzt, denn ein "
+               "gek&uuml;rzter Hash l&auml;sst sich nicht nachrechnen. Diese "
+               "Werte werden nicht in den Bericht getippt, sondern aus "
+               "derselben Nutzlast gelesen, die <code>einvoice info "
+               "--json</code> ausgibt: Der Empf&auml;nger f&uuml;hrt "
+               "<code>einvoice info --json</code> auf seiner eigenen "
+               "Installation aus und vergleicht die Zahlen, statt uns zu "
+               "glauben. Was ein Build nicht ermitteln kann, l&auml;sst der "
+               "Fu&szlig;bereich als ganze Zeile weg, statt "
+               "&bdquo;unbekannt&ldquo; hinzuschreiben &mdash; er wird "
+               "k&uuml;rzer, nie falsch")
+      + ". Der Befehl lautet <code>einvoice validate --profile xrechnung "
+      "--lang de --format html invoice.xml</code>, wortgleich so, wie ihn "
+      "<code>QUICKSTART.md</code> f&uuml;hrt.</p>")
+    w("<p>Wie deutsch dieses Dokument ist, bestimmen <strong>zwei "
+      "verschiedene Zahlen &uuml;ber zwei verschiedene Felder</strong>. "
+      "<strong>Genau 50 der 297 Regeln</strong> tragen einen "
+      "<em>amtlichen</em> deutschen Meldungstext: die Katalogeintr&auml;ge "
+      "mit <code>de_source == \"kosit\"</code>, deren vendorierter "
+      "KoSIT-<code>&lt;sch:assert&gt;</code>-Text selbst deutsch ist (die "
+      "deutsch verfasste Familie <code>BR-DE-*</code>, "
+      "<code>BR-DE-CVD-*</code>, <code>BR-TMP-*</code>, <code>BR-DEX</code>), "
+      "Wort f&uuml;r Wort &uuml;bernommen. Ein Befund au&szlig;erhalb dieser "
+      "50 beh&auml;lt den ma&szlig;geblichen englischen Originalsatz und "
+      "<em>sagt das auch</em>: Der Absatz ist sichtbar mit "
+      "<code>[en]</code> markiert, mit <code>lang=\"en\"</code> "
+      "ausgezeichnet, und eine Anmerkung im Dokument erkl&auml;rt die "
+      "Markierung &mdash; den verbindlichen Wortlaut zu zeigen ist "
+      "ehrlicher, als f&uuml;r eine Regel einen deutschen Satz zu erfinden, "
+      "den die Norm nie geschrieben hat. Die <strong>Regeltitel</strong> und "
+      "die <strong>Behebungshinweise</strong> sind eine andere Sache: Sie "
+      "sind f&uuml;r <strong>alle 297</strong> Regeln deutsch, und der "
+      "Bericht vermerkt <em>pro Regel</em>, woher dieses Deutsch stammt "
+      "&mdash; amtlicher KoSIT-Wortlaut bei den 50, eine &Uuml;bersetzung "
+      "dieses Projekts bei den &uuml;brigen 247 (alle 297 "
+      "Korrekturhinweise sind projekteigen formuliert, die 50 "
+      "eingeschlossen). Genau diese Kennzeichnung ist der Punkt: "
+      "Projektprosa wird einem Leser nie als Wortlaut der Norm "
+      "untergeschoben. "
+      + _claim("green-not-legal-conformance",
+               "Und ein gr&uuml;ner Bericht ist keine Rechtskonformit&auml;t "
+               "&mdash; er hei&szlig;t &bdquo;keine implementierte fatale "
+               "Regel hat ausgel&ouml;st&ldquo;, nicht "
+               "&bdquo;rechtsverbindlich konforme XRechnung&ldquo;")
       + ".</p>")
 
     # ---- Weiterfuehrend ----------------------------------------------------

@@ -46,6 +46,7 @@ sys.path.insert(0, HERE)
 from einvoice import remediation as R          # noqa: E402
 from einvoice.cli import main, EXIT_USAGE, EXIT_OK  # noqa: E402
 from einvoice.report import main as report_main     # noqa: E402
+from einvoice.report import GERMAN_PROVENANCE       # noqa: E402
 
 SCH_NS = "{http://purl.oclc.org/dsdl/schematron}"
 
@@ -406,7 +407,14 @@ class ExplainLang(unittest.TestCase):
             pass
         self.assertEqual(cap.rc, EXIT_OK)
         self.assertIn("  german   :", cap.out)
-        self.assertIn("translation", cap.out)
+        # ...and it says so IN GERMAN, from the `de` row of the one table: the
+        # label stays English by this block's convention, the VALUE does not.
+        # The English rendering must not appear at all.
+        self.assertIn("  german   : %s" % GERMAN_PROVENANCE["de"]["translation"],
+                      cap.out)
+        self.assertIn("Übersetzung", cap.out)
+        self.assertNotIn(GERMAN_PROVENANCE["en"]["translation"], cap.out)
+        self.assertNotIn("project translation", cap.out)
         # No official German exists, so the normative line stays English —
         # nothing is invented to fill the gap.
         self.assertIn("  requires : %s" % entry["requires"], cap.out)
@@ -623,10 +631,26 @@ class HtmlHonoursLang(unittest.TestCase):
         self.assertEqual({"kosit"},
                          {cat[r]["de_source"] for r in
                           ("BR-DE-2", "BR-DE-15", "BR-DE-TMP-32")})
-        marker = _htmlmod.escape(GERMAN_PROVENANCE["kosit"], quote=True)
+        # ...and it says it IN GERMAN. The disclosure is the whole reason a
+        # German report is honest to ship, so it is rendered from the `de` row
+        # of the one table; the English row must not appear anywhere on this
+        # page, caption included.
+        marker = _htmlmod.escape(GERMAN_PROVENANCE["de"]["kosit"], quote=True)
         self.assertEqual(3, doc.count(marker))
         self.assertNotIn(
-            _htmlmod.escape(GERMAN_PROVENANCE["translation"], quote=True), doc)
+            _htmlmod.escape(GERMAN_PROVENANCE["de"]["translation"], quote=True),
+            doc)
+        self.assertNotIn(
+            _htmlmod.escape(GERMAN_PROVENANCE["en"]["kosit"], quote=True), doc)
+        self.assertNotIn(
+            _htmlmod.escape(GERMAN_PROVENANCE["en"]["translation"], quote=True),
+            doc)
+        # The paragraph is German end to end: German caption, no English
+        # island marker, so `<html lang="de">` is not contradicted by the one
+        # sentence whose job is honesty.
+        self.assertEqual(3, doc.count('<p class="note">Deutsche Fassung: '))
+        self.assertNotIn('>german: ', doc)
+        self.assertNotIn('<p class="note" lang="en">', doc)
 
     def test_english_default_did_not_drift(self):
         base = ["validate", HTML_DE_FIXTURE, "--profile=xrechnung",
@@ -696,9 +720,21 @@ class HtmlHonoursLang(unittest.TestCase):
         # very string `--explain --lang=de` prints — one wording, not two.
         self.assertEqual("translation", entry["de_source"])
         self.assertIn(
-            _esc.escape(GERMAN_PROVENANCE["translation"], quote=True), doc)
+            '<p class="note">Deutsche Fassung: %s</p>'
+            % _esc.escape(GERMAN_PROVENANCE["de"]["translation"], quote=True),
+            doc)
         self.assertNotIn(
-            _esc.escape(GERMAN_PROVENANCE["kosit"], quote=True), doc)
+            _esc.escape(GERMAN_PROVENANCE["de"]["kosit"], quote=True), doc)
+        # Neither English rendering leaks into a German page — not the one that
+        # applies to this rule, not the other. A disclosure the reader is not
+        # assumed to be able to read discharges nothing.
+        self.assertNotIn(
+            _esc.escape(GERMAN_PROVENANCE["en"]["translation"], quote=True),
+            doc)
+        self.assertNotIn(
+            _esc.escape(GERMAN_PROVENANCE["en"]["kosit"], quote=True), doc)
+        self.assertNotIn('>german: ', doc)
+        self.assertNotIn('<p class="note" lang="en">', doc)
 
     def test_no_fallback_note_marker_sentence_when_nothing_fell_back(self):
         # Every finding of this fixture carries official German, so the note

@@ -304,16 +304,19 @@ BR-DE-15  Das Element "Buyer reference" (BT-10) muss übermittelt werden.
   fix      : Ergänzen Sie das erforderliche Element bei `cbc:BuyerReference`: Das Element "Buyer reference" (BT-10) muss übermittelt werden.
   severity : fatal
   source   : xrechnung-ubl (Schematron)
-  german   : title/requires = official KoSIT XRechnung <sch:assert> text (verbatim); fix = project translation
+  german   : Titel/„requires“ = amtlicher KoSIT-XRechnung-Text aus <sch:assert> (wortgleich übernommen); „fix“ = Übersetzung dieses Projekts
   assert   : Das Element "Buyer reference" (BT-10) muss übermittelt werden.
   rule page: https://verifyhash.com/einvoice/rules/BR-DE-15/
 ```
 
 The extra `german` line is the point: it tells you **whose** German you are
-reading. For `BR-DE-15` the rule sentence is KoSIT's own, verbatim — you can
+reading — and, since its reader is by definition reading German, it says so in
+German (only the aligned field *label* stays English, like every other label in
+the block). For `BR-DE-15` the rule sentence is KoSIT's own, verbatim — you can
 quote it at a tax authority. For a CEN core rule such as `BR-01` the same line
-says `project-authored translation …`, the `requires` line stays English (there
-is no official German to quote), and only the title and fix are German. Exactly
+says `vom Projekt verfasste Übersetzung des englischen Wortlauts …`, the
+`requires` line stays English (there is no official German to quote), and only
+the title and fix are German. Exactly
 50 of the 297 catalogued rules carry official German; the numbers and what each
 field means are tabulated in
 [`EXIT-CODES.md`](EXIT-CODES.md#what---langde-actually-gives-you-measured-german-coverage).

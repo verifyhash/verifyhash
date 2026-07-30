@@ -2814,10 +2814,16 @@ def build_html(report, lang="en"):
         :func:`format_explain`'s precedence (a shipped German string wins; an
         absent one leaves the English value AND its ``lang="en"`` marker);
       * a PER-FINDING PROVENANCE line naming where that finding's German came
-        from, in the one wording :data:`GERMAN_PROVENANCE` already defines.
+        from, in the one wording :data:`GERMAN_PROVENANCE` already defines,
+        rendered in the document's own language (a disclosure the reader
+        cannot read is not a disclosure).
 
     NOTHING IS TRANSLATED AT RUN TIME and no wording is invented for a rule:
-    every German byte is a lookup of a string ``gen_remediation.py`` committed.
+    every German byte OF A RULE is a lookup of a string ``gen_remediation.py``
+    committed. (The provenance sentence and the document chrome around it are
+    project prose ABOUT the rules, not rule text; both are authored, per
+    language, in committed tables — :data:`GERMAN_PROVENANCE` and
+    :data:`_HTML_CHROME` — and neither ever touches a catalog string.)
     The catalog ships a German title and fix hint for EVERY rule it covers, but
     only ~50 of the fireable rules carry an official German ``message_de`` (the
     BR-DE family's vendored KoSIT ``<sch:assert>`` text, verbatim); a rule
@@ -2994,12 +3000,12 @@ def build_html(report, lang="en"):
                 # page, so the disclosure rides on the finding it describes, in
                 # the SAME wording `--explain --lang=de` prints — one table
                 # (:data:`GERMAN_PROVENANCE`), not a second phrasing to drift.
-                # An unrecognised tag reports itself rather than being silently
-                # rounded to one of the two we understand.
+                # `doc_lang` is passed through so that table's German row is
+                # what a German document renders. An unrecognised tag reports
+                # itself rather than being silently rounded to one of the two
+                # we understand.
                 de_source = entry.get("de_source")
-                german_provenance = GERMAN_PROVENANCE.get(
-                    de_source,
-                    "de_source %r — provenance not recognised" % (de_source,))
+                german_provenance = _german_provenance(de_source, doc_lang)
             terms = v.get("terms") or []
             field = v.get("field")
             location = v.get("location")
@@ -3120,16 +3126,26 @@ def build_html(report, lang="en"):
                                     lang_attr, val))
                 parts.append("</dl>")
             if german_provenance:
-                # THE HONESTY DISCLOSURE, attached to the rule it is about. It
-                # is English prose ABOUT German prose, so it carries `lang="en"`
-                # like every other English island in this document, and it is
-                # labelled with the same word (`german`) that the `--explain`
-                # block uses for the identical line, so a reader who has seen
-                # one surface recognises the other. Reuses the styled `.note`
-                # class rather than introducing a selector — the stylesheet is
+                # THE HONESTY DISCLOSURE, attached to the rule it is about, IN
+                # THE LANGUAGE OF THE DOCUMENT. A disclosure written in a
+                # language its audience is not assumed to read discharges
+                # nothing, so in the German report the whole paragraph —
+                # caption included — is German and carries NO `lang="en"`,
+                # which keeps the `<html lang="de">` declaration honest instead
+                # of contradicting it three times. When the sentence does come
+                # out English (an unrecognised `de_source` diagnostic, or a
+                # language row we do not have) the flag says so and the island
+                # is marked, exactly as before. Reuses the styled `.note` class
+                # rather than introducing a selector — the stylesheet is
                 # emitted in the English document too and must not move.
-                parts.append('<p class="note" lang="en">german: %s</p>'
-                             % _h(german_provenance))
+                prov_text, prov_english = german_provenance
+                parts.append(
+                    '<p class="note"%s>%s: %s</p>'
+                    % (' lang="en"' if prov_english else "",
+                       _h(_GERMAN_PROVENANCE_LABEL["en"] if prov_english
+                          else _GERMAN_PROVENANCE_LABEL.get(
+                              doc_lang, _GERMAN_PROVENANCE_LABEL["en"])),
+                       _h(prov_text)))
             parts.append("</div>")
 
         if violations:
@@ -3242,12 +3258,13 @@ USAGE = ("usage: python3 -m einvoice.report "
          "byte-identical in every language.")
 
 
-#: One line per ``de_source`` value, printed as the ``german`` field of an
-#: ``--explain --lang de`` block so the reader can see WHERE the German they are
-#: reading came from instead of having to trust it. The three cases are the only
-#: ones ``remediation_catalog.json`` can produce (``gen_remediation.py`` writes
-#: ``de_source`` on every entry; the ``None`` key covers a catalog old enough or
-#: damaged enough not to carry the field at all).
+#: One line per ``de_source`` value, keyed FIRST by output language, printed as
+#: the ``german`` field of an ``--explain --lang de`` block and as the per-
+#: finding note of the HTML report, so the reader can see WHERE the German they
+#: are reading came from instead of having to trust it. The three ``de_source``
+#: cases are the only ones ``remediation_catalog.json`` can produce
+#: (``gen_remediation.py`` writes ``de_source`` on every entry; the ``None`` key
+#: covers a catalog old enough or damaged enough not to carry the field at all).
 #:
 #: Wording discipline: nothing here claims more than the data supports. Only the
 #: ``kosit`` rules carry an OFFICIAL German string — the vendored KoSIT
@@ -3255,14 +3272,78 @@ USAGE = ("usage: python3 -m einvoice.report "
 #: MESSAGE (title/requires). Their German fix line, and ALL German on every
 #: other rule, is project-authored translation of our own English wording; no
 #: standards body wrote it.
+#:
+#: WHY A ``de`` ROW EXISTS AT ALL (T-VHDEDE.3). This sentence is the one thing
+#: that makes shipping a German report honest — it tells a German reader whether
+#: the German they are about to act on is KoSIT law or our own prose. Written in
+#: English it discharged nothing for exactly the audience it was written for, so
+#: the German report carried three English islands whose subject was German. The
+#: ``de`` row is CHROME, authored in the same voice as :data:`_HTML_CHROME`'s
+#: German row: it is project prose ABOUT the rules, not rule text, so authoring
+#: it breaks no "never translate a rule at run time" rule. It restates the
+#: English row claim for claim and adds NOTHING — no legal-conformance claim, no
+#: softening — and the field names it quotes (``requires``, ``fix``) stay in
+#: English because those are the literal ``--explain`` field labels, which are
+#: English by documented convention in both languages.
 GERMAN_PROVENANCE = {
-    "kosit": ("title/requires = official KoSIT XRechnung <sch:assert> text "
-              "(verbatim); fix = project translation"),
-    "translation": ("project-authored translation of the English wording; no "
-                    "official German text exists for this rule, so 'requires' "
-                    "stays English"),
-    None: "no German in the catalog for this rule — shown in English",
+    "en": {
+        "kosit": (
+            "title/requires = official KoSIT XRechnung <sch:assert> text "
+            "(verbatim); fix = project translation"),
+        "translation": (
+            "project-authored translation of the English wording; no "
+            "official German text exists for this rule, so 'requires' "
+            "stays English"),
+        None: "no German in the catalog for this rule — shown in English",
+    },
+    "de": {
+        "kosit": ("Titel/„requires“ = amtlicher KoSIT-XRechnung-Text aus "
+                  "<sch:assert> (wortgleich übernommen); „fix“ = Übersetzung "
+                  "dieses Projekts"),
+        "translation": ("vom Projekt verfasste Übersetzung des englischen "
+                        "Wortlauts; für diese Regel gibt es keinen amtlichen "
+                        "deutschen Text, daher bleibt „requires“ englisch"),
+        None: ("für diese Regel enthält der Katalog kein Deutsch — die Angaben "
+               "stehen auf Englisch"),
+    },
 }
+
+#: The HTML paragraph's two-word caption in front of a
+#: :data:`GERMAN_PROVENANCE` sentence, per language. NOT a second wording of the
+#: disclosure — the disclosure itself lives in exactly one table above; this is
+#: only the label, which ``format_explain`` renders instead as its own aligned
+#: field (``german   :``, English like every other label in that block).
+_GERMAN_PROVENANCE_LABEL = {"en": "german", "de": "Deutsche Fassung"}
+
+
+def _german_provenance(de_source, lang="en"):
+    """The provenance sentence for one ``de_source``, rendered in ``lang``.
+
+    Returns ``(text, is_english)``. The flag is not decoration: the HTML caller
+    needs it to decide whether the paragraph is an English island that must
+    carry ``lang="en"``, and it is the only way a caller can tell a translated
+    sentence from a fallback one.
+
+    Resolution mirrors :func:`_chrome`, deliberately — the requested language's
+    row wins; a language we do not have (or a row missing this key) falls back
+    to the ENGLISH sentence with the visible :data:`_CHROME_FALLBACK_SUFFIX`, so
+    an incomplete translation LOOKS partly English rather than silently being
+    it. ``lang="en"`` returns the English bytes untouched.
+
+    An unrecognised ``de_source`` reports ITSELF, in English, rather than being
+    rounded to one of the tags we understand: a wrong provenance claim is worse
+    than an ugly one, and the diagnostic names a bug in our own catalog, not
+    something a German reader is being asked to act on.
+    """
+    english_row = GERMAN_PROVENANCE["en"]
+    if de_source not in english_row:
+        return ("de_source %r — provenance not recognised" % (de_source,), True)
+    row = GERMAN_PROVENANCE.get(lang)
+    if row is not None and de_source in row:
+        return (row[de_source], lang == "en")
+    if lang == "en":
+        return (english_row[de_source], True)
+    return (english_row[de_source] + _CHROME_FALLBACK_SUFFIX, True)
 
 
 def format_explain(rule_id, catalog=None, lang="en"):
@@ -3347,13 +3428,14 @@ def format_explain(rule_id, catalog=None, lang="en"):
         requires = resolve_message(canonical, requires, "de", catalog=catalog)
         title = entry.get("title_de") or title
         fix = entry.get("fix_de") or fix
-        de_source = entry.get("de_source")
-        if de_source not in GERMAN_PROVENANCE:
-            # Unknown provenance tag: report it rather than silently claiming
-            # one of the two we understand.
-            german_line = "de_source %r — provenance not recognised" % de_source
-        else:
-            german_line = GERMAN_PROVENANCE[de_source]
+        # The VALUE is rendered in the block's own language (a German reader
+        # gets a German sentence about where their German came from); the
+        # aligned LABEL stays `german`, English like every other label here by
+        # the convention documented further down. An unknown provenance tag
+        # still reports itself rather than silently claiming one of the two we
+        # understand — `_german_provenance` owns that decision for both
+        # surfaces, so the two can no longer drift apart.
+        german_line = _german_provenance(entry.get("de_source"), lang)[0]
 
     lines = [
         "%s  %s" % (canonical, title),

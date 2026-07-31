@@ -498,6 +498,35 @@ LANDING_CLAIMS = {
         "--format <fmt>`, not in single-file `validate`'s default text "
         "output or its `--json` (QUICKSTART.md \"PDF invoices\" section, "
         "QUICKSTART.de.md section 3, EXIT-CODES.md)",
+    "project-config-file":
+        "project-level configuration, the capability that stops a team's "
+        "conformance policy from drifting between CI, the pre-commit hook "
+        "and a developer's shell: a `.einvoice.toml` in the project root — "
+        "or a `[tool.einvoice]` table in the `pyproject.toml` the repo "
+        "already has — sets the defaults for EXACTLY three keys, `format`, "
+        "`fail-on` and `lang` (einvoice/config.py's RECOGNIZED_KEYS, which "
+        "is literally `(\"fail-on\", \"format\", \"lang\")`), so the "
+        "repository owns the policy once instead of every caller retyping "
+        "it; and `einvoice --show-config` prints the resolved value of each "
+        "key TOGETHER WITH WHERE IT CAME FROM (`flag` / the config filename "
+        "/ `default`) while reading no invoice and running no validation. "
+        "Four limits are load-bearing and may not be dropped from either "
+        "page, because a reader who guesses any of them wrong loses an hour: "
+        "(i) when BOTH files exist `.einvoice.toml` WINS OUTRIGHT — the "
+        "`pyproject.toml` table is not merged and not even consulted, so a "
+        "broken table beside a good `.einvoice.toml` changes nothing "
+        "(test_config_file.py's EinvoiceTomlBeatsPyproject); (ii) the config "
+        "layer is the `einvoice` CONSOLE SCRIPT only — the "
+        "`einvoice.report` entry point never imports einvoice.config and so "
+        "reads no config file and no `[tool.einvoice]` table, which matters "
+        "because the recommended `--baseline` capture runs on exactly that "
+        "entry point; (iii) a misconfigured file (unknown key, non-string "
+        "value, unparseable file) is a usage error, exit 2, never a silent "
+        "fallback to the built-in defaults; (iv) an explicit command-line "
+        "flag still overrides the file — precedence is flag > config file > "
+        "built-in default (README.md's `--show-config` entry, QUICKSTART.md "
+        "section 6, EXIT-CODES.md; pinned by test_config_file.py and "
+        "test_show_config.py)",
     # --- deliberately single-locale (declared in the parity allowlist) -----
     "no-german-rule-pages":
         "DE only: there are deliberately no per-rule German pages; the "
@@ -1813,6 +1842,78 @@ def render_landing():
                "fatal rule fired&rdquo;, not &ldquo;certified legally "
                "conformant&rdquo;")
       + ".</p>")
+    # PROJECT CONFIG FILE (T-VHDE.3 half B, from T-VHCFG.1(a)). The feature
+    # that most shortens "embedding took minutes instead of an afternoon" was
+    # documented in README.md / QUICKSTART.md / EXIT-CODES.md and advertised
+    # on the PyPI storefront, but had NEVER been mentioned on any page of the
+    # site — so a prospect comparing us against KoSIT (configured through XML
+    # scenario files) could not learn we have it at all. ONE claim slug covers
+    # the pair (the file + --show-config), emitted TWICE on this page: once
+    # for the capability, once for the four limits, because a claim span
+    # cannot straddle two paragraphs and the limits are not decoration.
+    #
+    # NO BEHAVIOUR IS DESCRIBED HERE THAT config.py DOES NOT ALREADY HAVE.
+    # The key list is config.RECOGNIZED_KEYS verbatim (exactly three), the
+    # precedence sentence is config.py's own, and `einvoice --show-config` is
+    # spelled the way README.md and cli.USAGE spell it (test_site_command_
+    # truth.py checks the shown command line against cli.COMMAND_SURFACE).
+    # The einvoice.report limit is stated because T-VHGATE.8 put the
+    # RECOMMENDED baseline capture on that entry point — the one place a
+    # reader would most reasonably expect the config file to apply, and the
+    # one place it does not.
+    w("<p><strong>Pin the policy once, in the repository.</strong> The same "
+      "three choices &mdash; output form, gate height, message language "
+      "&mdash; end up typed in three places: the CI job, the pre-commit "
+      "hook, and whatever a developer runs locally. They drift, and the "
+      "first symptom is a build that fails on a machine where it passed. "
+      + _claim("project-config-file",
+               "Drop a <code>.einvoice.toml</code> in the project root "
+               "&mdash; or add a <code>[tool.einvoice]</code> table to the "
+               "<code>pyproject.toml</code> you already have &mdash; and it "
+               "sets the defaults for <strong>exactly three keys</strong>: "
+               "<code>format</code>, <code>fail-on</code> and "
+               "<code>lang</code>. Those three are the whole vocabulary; "
+               "there is no fourth key and no key that turns rules on or "
+               "off. <code>einvoice --show-config</code> then prints each "
+               "resolved value <em>together with where it came from</em> "
+               "&mdash; <code>flag</code>, the config filename, or "
+               "<code>default</code> &mdash; reading no invoice and running "
+               "no validation")
+      + ", so &ldquo;why is CI stricter than my laptop?&rdquo; is one "
+      "command to settle:</p>")
+    w("<pre><code>einvoice --show-config</code></pre>")
+    w("<p>On a project with no config file that prints "
+      "<code>format: text (source: default)</code>, "
+      "<code>fail-on: fatal (source: default)</code> and "
+      "<code>lang: en (source: default)</code>; a two-line "
+      "<code>.einvoice.toml</code> containing <code>lang = \"de\"</code> is "
+      "enough to make a flagless <code>einvoice validate --profile "
+      "xrechnung invoice.xml</code> report its findings in German. "
+      + _claim("project-config-file",
+               "Four limits are worth knowing before you commit the file. "
+               "When <strong>both</strong> files exist, "
+               "<code>.einvoice.toml</code> <strong>wins outright</strong> "
+               "&mdash; the <code>[tool.einvoice]</code> table is not merged "
+               "into it and is not even read, so a broken table sitting "
+               "beside a good <code>.einvoice.toml</code> changes nothing "
+               "and fixing the table changes nothing either. The config "
+               "layer belongs to the <code>einvoice</code> console script "
+               "<em>only</em>: <code>python3 -m einvoice.report</code> "
+               "reads no <code>.einvoice.toml</code> and no "
+               "<code>[tool.einvoice]</code> table at all, which is worth "
+               "saying out loud because the recommended way to capture a "
+               "<code>--baseline</code> report runs on exactly that entry "
+               "point &mdash; pass those settings on its command line. A "
+               "<em>misconfigured</em> file is a usage error, "
+               "<strong>exit&nbsp;2</strong>, naming the offending file and "
+               "key: an unknown key, a non-string value or an unparseable "
+               "file stops the run rather than quietly falling back to the "
+               "built-in defaults. And an explicit flag on the command line "
+               "still wins: the order is <strong>flag &gt; config file &gt; "
+               "built-in default</strong>, so the file changes what you get "
+               "when you say nothing, never what you get when you say "
+               "something")
+      + ".</p>")
     # CONFORMANCE RECEIPT (T-VHRCPT.1): the one capability here that is not a
     # faster copy of a free official validator — a compact, recomputable
     # document that pins WHICH bytes were graded to WHAT verdict — was
@@ -2673,6 +2774,42 @@ def render_de():
       "gekennzeichnete Fassung, die nie als amtlicher Text ausgegeben "
       "wird.</p>")
 
+    # DER GESETZLICHE ZEITPLAN (T-VHDE.3) — deutsche Fassung EXAKT des Satzes,
+    # den die englische Startseite unter "Who this is for" bereits fuehrt
+    # (render_landing, "Since 1 January 2025 ... phasing in through
+    # 2027-2028"): EINE Tatsache, auf beiden Flaechen dieselbe, hier nur in
+    # der Sprache der Leserin, die als einzige komplett INNERHALB dieser
+    # Pflicht sitzt. Sie stand bisher nur auf Englisch.
+    #
+    # BEWUSSTE AUSLASSUNGEN, und sie sind der eigentliche Inhalt dieses
+    # Absatzes: KEINE Umsatzschwelle, KEINE Sanktion/Bussgeld, KEINE
+    # Vorsteuer-Folge, KEIN Rat, was die Leserin nun zu tun habe, und KEINE
+    # Berufung auf eine Quelle, die wir nicht selbst gelesen haben. Auf einem
+    # Konformitaetsprodukt waere eine falsche Rechtsaussage die schaedlichste
+    # Unwahrheit, die wir ausliefern koennten (Verfassung Sec. 7) — genannt
+    # werden deshalb nur die drei Stichtage und nichts sonst.
+    #
+    # KEIN data-claim-Slug: data-claim kennzeichnet PRODUKT-Faehigkeiten und
+    # -Grenzen, die ein Test ausfuehren kann (test_www_claims.py fuehrt zu
+    # jedem Slug eine Sonde gegen die echte Engine). Ein Datum im Gesetz ist
+    # keine Faehigkeit dieses Programms und liesse sich von keiner Sonde
+    # bestaetigen; ein Slug hier waere eine Attrappe von Beweisbarkeit.
+    w("<p><strong>Der zeitliche Rahmen.</strong> Seit dem "
+      "<strong>1.&nbsp;Januar 2025</strong> muss jedes deutsche Unternehmen "
+      "E-Rechnungen nach <strong>EN&nbsp;16931</strong> "
+      "<strong>empfangen</strong> k&ouml;nnen. Die Pflicht, sie selbst zu "
+      "<strong>stellen</strong>, wird gestaffelt eingef&uuml;hrt: Sie "
+      "beginnt am <strong>1.&nbsp;Januar 2027</strong>, und ab dem "
+      "<strong>1.&nbsp;Januar 2028</strong> gilt sie f&uuml;r alle "
+      "&uuml;brigen Unternehmen. Welche Unternehmen in die erste Stufe "
+      "fallen, sagt diese Seite bewusst nicht: Das steht im Gesetz, wir "
+      "erteilen hier keine Rechtsauskunft, und eine ungenaue Angabe dazu "
+      "w&auml;re schlimmer als gar keine. Was in diesem Zeitraum praktisch "
+      "gebraucht wird, ist etwas anderes &mdash; eine Antwort auf die Frage, "
+      "ob die Datei, die Ihr System erzeugt, beim Empf&auml;nger durchgeht, "
+      "und zwar <em>bevor</em> sie gesendet wird. Genau daf&uuml;r ist "
+      "dieses Werkzeug da.</p>")
+
     # ZUGFeRD-/FACTUR-X-PDF ALS EINGABE (T-VHDE.2) — deutsche Fassung des
     # englischen Absatzes, GLEICHER Claim-Slug, damit die Paritaetspruefung
     # greift. Der Anlass: die einzige zugferd-Erwaehnung auf dieser Seite war
@@ -2952,6 +3089,74 @@ def render_de():
                "Auch ein gr&uuml;nes Aggregat hei&szlig;t nur <em>keine "
                "implementierte fatale Regel hat ausgel&ouml;st</em> &mdash; "
                "nicht &bdquo;rechtsverbindlich konforme XRechnung&ldquo;")
+      + ".</p>")
+
+    # PROJEKT-KONFIGURATIONSDATEI (T-VHDE.3 Haelfte B, aus T-VHCFG.1(a)) —
+    # deutsche Fassung des englischen Absatzpaars, GLEICHER Claim-Slug in
+    # beiden Spans, damit test_de_claim_parity.py die Paritaet erzwingt.
+    # UEBERSETZTE PROSA, keine neue Aussage: Schluesselliste, Vorrangregel,
+    # Exit-Code und die einvoice.report-Grenze stehen wortgleich auf der
+    # englischen Startseite und stammen aus einvoice/config.py bzw. README.md.
+    # Es wird KEIN Verhalten beschrieben, das der Konfigurationslayer nicht
+    # schon hat, und kein Schluessel und kein Schalter erfunden.
+    w("<p><strong>Einmal festlegen, im Repository.</strong> Dieselben drei "
+      "Entscheidungen &mdash; Ausgabeform, Schwellenh&ouml;he, Sprache der "
+      "Meldungen &mdash; werden am Ende an drei Stellen getippt: im CI-Job, "
+      "im Pre-Commit-Hook und in dem, was eine Entwicklerin lokal aufruft. "
+      "Sie driften auseinander, und das erste Symptom ist ein Build, der "
+      "dort scheitert, wo er eben noch durchlief. "
+      + _claim("project-config-file",
+               "Legen Sie eine <code>.einvoice.toml</code> in das "
+               "Projektverzeichnis &mdash; oder erg&auml;nzen Sie eine "
+               "<code>[tool.einvoice]</code>-Tabelle in der "
+               "<code>pyproject.toml</code>, die es ohnehin schon gibt "
+               "&mdash;, und sie setzt die Voreinstellungen f&uuml;r "
+               "<strong>genau drei Schl&uuml;ssel</strong>: "
+               "<code>format</code>, <code>fail-on</code> und "
+               "<code>lang</code>. Diese drei sind das gesamte Vokabular; "
+               "es gibt keinen vierten Schl&uuml;ssel und keinen, der "
+               "Regeln an- oder abschaltet. <code>einvoice "
+               "--show-config</code> gibt anschlie&szlig;end jeden "
+               "aufgel&ouml;sten Wert aus &mdash; <em>zusammen damit, woher "
+               "er stammt</em>: <code>flag</code>, der Dateiname der "
+               "Konfiguration oder <code>default</code> &mdash;, liest dabei "
+               "keine Rechnung und f&uuml;hrt keine Pr&uuml;fung aus")
+      + ". Ohne Konfigurationsdatei steht dort <code>format: text (source: "
+      "default)</code>, <code>fail-on: fatal (source: default)</code> und "
+      "<code>lang: en (source: default)</code>. Eine zweizeilige "
+      "<code>.einvoice.toml</code> mit <code>lang = \"de\"</code> reicht "
+      "aus, damit ein <code>einvoice validate --profile xrechnung "
+      "invoice.xml</code> ganz ohne Schalter auf Deutsch berichtet.</p>")
+    w("<p>"
+      + _claim("project-config-file",
+               "Vier Grenzen sollten Sie kennen, bevor Sie die Datei "
+               "einchecken. Wenn <strong>beide</strong> Dateien vorliegen, "
+               "<strong>gewinnt <code>.einvoice.toml</code> vollst&auml;ndig"
+               "</strong>: Die <code>[tool.einvoice]</code>-Tabelle wird "
+               "nicht hinzugemischt und nicht einmal gelesen &mdash; eine "
+               "kaputte Tabelle neben einer guten <code>.einvoice.toml</code> "
+               "&auml;ndert nichts, und sie zu reparieren ebenso wenig. Der "
+               "Konfigurationslayer geh&ouml;rt <em>allein</em> dem "
+               "Konsolenprogramm <code>einvoice</code>: <code>python3 -m "
+               "einvoice.report</code> liest weder eine "
+               "<code>.einvoice.toml</code> noch eine "
+               "<code>[tool.einvoice]</code>-Tabelle. Das geh&ouml;rt "
+               "ausdr&uuml;cklich gesagt, weil der empfohlene Weg, einen "
+               "<code>--baseline</code>-Bericht aufzuzeichnen, genau "
+               "&uuml;ber diesen Einstiegspunkt l&auml;uft &mdash; dort "
+               "geben Sie die Einstellungen weiterhin auf der "
+               "Kommandozeile mit. Eine <em>fehlerhafte</em> "
+               "Konfigurationsdatei ist ein Bedienfehler, "
+               "<strong>Exit-Code&nbsp;2</strong>, mit Nennung der Datei und "
+               "des Schl&uuml;ssels: ein unbekannter Schl&uuml;ssel, ein "
+               "Wert, der keine Zeichenkette ist, oder eine unlesbare Datei "
+               "brechen den Lauf ab, statt still auf die eingebauten "
+               "Voreinstellungen zur&uuml;ckzufallen. Und ein ausdr&uuml;ckl"
+               "icher Schalter auf der Kommandozeile gewinnt weiterhin: Die "
+               "Reihenfolge ist <strong>Schalter &gt; Konfigurationsdatei "
+               "&gt; eingebaute Voreinstellung</strong>. Die Datei "
+               "&auml;ndert also, was Sie bekommen, wenn Sie nichts sagen "
+               "&mdash; nie das, was Sie bekommen, wenn Sie etwas sagen")
       + ".</p>")
 
     # KONFORMITAETSBELEG (T-VHRCPT.1) — deutsche Fassung des englischen

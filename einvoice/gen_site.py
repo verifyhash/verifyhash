@@ -527,6 +527,44 @@ LANDING_CLAIMS = {
         "built-in default (README.md's `--show-config` entry, QUICKSTART.md "
         "section 6, EXIT-CODES.md; pinned by test_config_file.py and "
         "test_show_config.py)",
+    "baseline-regression-gate":
+        "REGRESSION-GATE mode, the CI capability the 'ergonomics + CI' "
+        "argument actually rests on: `einvoice validate --baseline "
+        "<prev-report.json> --profile <p> <invoice.xml>` validates the "
+        "invoice now, diffs the findings against a JSON report captured "
+        "earlier, and turns the exit code non-zero ONLY on a violation that "
+        "is NEW since that baseline (exit 0 = nothing got worse, exit 1 = at "
+        "least one new fatal, and the `einvoice-conformance-diff/v1` "
+        "document with its `new_violations` / `resolved_violations` arrays is "
+        "printed either way). That is what lets a team switch the checker on "
+        "over an invoice archive that already fails without a red build on "
+        "day one. The RECOMMENDED capture is `python3 -m einvoice.report "
+        "--profile <p> --format json <invoice.xml>`, because that entry "
+        "point records `profile` in the report it writes — a `validate "
+        "--json` capture records none, and a baseline that declares no "
+        "profile still diffs but can only print one `note:` line on stderr "
+        "saying the profile could not be checked; the exit-2 refusal is "
+        "simply unavailable (EXIT-CODES.md). The capture exits 1 on a "
+        "failing invoice "
+        "and still writes the report; that non-zero capture exit is the "
+        "expected outcome, not a failure. Capture and gate must name the "
+        "SAME `--profile`: a mismatch is a hard exit-2 refusal naming both "
+        "profiles, because the two rule sets would grade a flag change as a "
+        "regression. Two limits are load-bearing and may not be dropped from "
+        "either page: (i) the diff TOLERATES pre-existing fatals BY DESIGN, "
+        "so a green `--baseline` run means 'nothing got worse', never 'this "
+        "invoice conforms' — a baseline is a MIGRATION tool, not a "
+        "conformance verdict, and the conformance verdict is the same run "
+        "WITHOUT the flag; (ii) it diffs ONE invoice against ONE stored "
+        "report, so `validate-batch --baseline` is REFUSED with exit 2 "
+        "(`error: --baseline diffs one invoice against one stored report and "
+        "is only valid for validate`) and a legacy corpus is therefore gated "
+        "FILE-BY-FILE in a CI loop, one stored report per invoice — there is "
+        "no single call that freezes a whole archive. Complements, and never "
+        "contradicts, the `batch-and-fail-on` claim, which states the same "
+        "file-by-file limit from the batch side (EXIT-CODES.md's "
+        "`--baseline` section, README.md; pinned by test_report_diff.py and "
+        "test_report_diff_golden.py)",
     # --- deliberately single-locale (declared in the parity allowlist) -----
     "no-german-rule-pages":
         "DE only: there are deliberately no per-rule German pages; the "
@@ -1842,6 +1880,80 @@ def render_landing():
                "fatal rule fired&rdquo;, not &ldquo;certified legally "
                "conformant&rdquo;")
       + ".</p>")
+    # REGRESSION-GATE MODE (T-VHGATE.2). The batch paragraph above names
+    # --baseline only to say where it is REFUSED; the capability itself was
+    # never stated on any page we own, which left "we win on ergonomics + CI"
+    # an UNDERCLAIM on our own highest-intent surfaces. ONE claim slug,
+    # emitted TWICE here (a claim span cannot straddle two paragraphs) and
+    # paired on the German landing page by the same slug.
+    #
+    # NOTHING HERE IS NEW BEHAVIOUR. The exit rows are EXIT-CODES.md's
+    # `--baseline` table, the capture is the RECOMMENDED one T-VHGATE.8 moved
+    # onto `python3 -m einvoice.report --profile <p> --format json` (the only
+    # capture that records `profile`, so the profile check is not silently
+    # skipped), and BOTH shown lines carry the SAME --profile because a
+    # mismatch is a hard exit-2 refusal. Both limits are load-bearing and may
+    # not be dropped to make the claim cleaner: pre-existing fatals are
+    # TOLERATED by design (migration tool, not a conformance verdict), and
+    # `validate-batch --baseline` is refused (exit 2), so a corpus is gated
+    # FILE-BY-FILE — the same limit the batch claim above already states, from
+    # the other side, never contradicted here.
+    w("<p><strong>Freeze what is already broken; fail on what breaks "
+      "next.</strong> That file-by-file loop deserves a closer look, because "
+      "it is the mechanism that makes an existing archive adoptable at all. "
+      + _claim("baseline-regression-gate",
+               "<code>--baseline &lt;prev-report.json&gt;</code> turns "
+               "<code>einvoice validate</code> into a <strong>regression "
+               "gate</strong>: it validates the invoice now, diffs the "
+               "findings against a JSON report you captured earlier, and "
+               "turns the exit code non-zero <em>only</em> for a violation "
+               "that is <strong>new</strong> since that report. Nothing new "
+               "&mdash; exit&nbsp;0, even if the invoice still carries every "
+               "fatal it carried yesterday. One new fatal &mdash; "
+               "exit&nbsp;1, and the "
+               "<code>einvoice-conformance-diff/v1</code> document names it "
+               "in <code>new_violations</code>; the findings you fixed show "
+               "up in <code>resolved_violations</code>, so progress is "
+               "visible in the same artifact")
+      + ". A supplier archive that fails four rules per invoice can go into "
+      "CI this afternoon and still block the fifth:</p>")
+    w("<pre><code>python3 -m einvoice.report --profile xrechnung "
+      "--format json invoice.xml &gt; prev-report.json\n"
+      "einvoice validate --baseline prev-report.json --profile xrechnung "
+      "invoice.xml</code></pre>")
+    w("<p>"
+      + _claim("baseline-regression-gate",
+               "Three details about those two lines, then the two limits "
+               "that decide whether this is the right tool. The capture runs "
+               "<code>python3 -m einvoice.report</code> rather than "
+               "<code>einvoice validate --json</code> because only that "
+               "entry point writes <code>profile</code> into the report it "
+               "produces &mdash; a baseline that declares none still diffs, "
+               "but a profile mismatch can no longer be caught: you get one "
+               "<code>note:</code> line on stderr saying the profile could "
+               "not be checked, not the refusal. That capture "
+               "<strong>exits&nbsp;1</strong> "
+               "on an invoice that fails and writes the full report anyway; "
+               "the non-zero capture exit is the expected outcome, not an "
+               "error, so do not let a <code>set -e</code> shell swallow the "
+               "run. And both lines carry the same "
+               "<code>--profile xrechnung</code>: capture and gate must "
+               "agree, or the run is refused with <strong>exit&nbsp;2</strong> "
+               "naming both profiles, rather than grading your flag change "
+               "as a regression. Now the limits. The diff "
+               "<strong>tolerates pre-existing fatals by design</strong> "
+               "&mdash; that is the entire point of the flag &mdash; so a "
+               "green <code>--baseline</code> run means &ldquo;nothing got "
+               "worse&rdquo;, never &ldquo;this invoice conforms&rdquo;: it "
+               "is a <em>migration</em> instrument, and the conformance "
+               "verdict is the same command with the flag left off. And it "
+               "diffs <strong>one</strong> invoice against <strong>one</strong> "
+               "stored report: <code>validate-batch --baseline</code> is "
+               "refused with exit&nbsp;2, so a legacy corpus is gated "
+               "file-by-file in a CI loop with one stored report per "
+               "invoice &mdash; there is no single call that freezes a whole "
+               "archive")
+      + ".</p>")
     # PROJECT CONFIG FILE (T-VHDE.3 half B, from T-VHCFG.1(a)). The feature
     # that most shortens "embedding took minutes instead of an afternoon" was
     # documented in README.md / QUICKSTART.md / EXIT-CODES.md and advertised
@@ -2416,6 +2528,20 @@ def render_compare():
     n_rules = len(_coverage.engine_fireable_ids())
     n_peppol = len(_coverage.peppol_ubl_rule_ids()
                    | _coverage.peppol_cii_rule_ids())
+    # German-coverage counts for the "Report language" row (T-VHCMP.1), read
+    # from the live remediation catalog rather than typed, and kept as TWO
+    # DISTINCT numbers because they measure two different fields:
+    #   n_catalog_rules  — entries carrying a German title_de + fix_de (all)
+    #   n_kosit_german   — entries whose de_source == "kosit", i.e. the ones
+    #                      whose OFFICIAL KoSIT <sch:assert> text is itself
+    #                      German and is quoted verbatim as message_de.
+    # Flattening these into one number is the exact falsehood README.md's
+    # `--lang` section and EXIT-CODES.md go out of their way to prevent.
+    _cat = _remediation.load_catalog()
+    n_catalog_rules = sum(1 for e in _cat.values()
+                          if e.get("title_de") and e.get("fix_de"))
+    n_kosit_german = sum(1 for e in _cat.values()
+                         if e.get("de_source") == "kosit")
     formats = _REPORT_FORMATS
     formats_html = ", ".join('<code data-claim="report-format">%s</code>'
                              % _h(f) for f in formats)
@@ -2584,6 +2710,58 @@ def render_compare():
       "<td>%s</td>"
       "<td>XML / HTML validation report</td>"
       "<td>Java API and CLI output</td></tr>" % formats_html)
+    # REGRESSION GATE (T-VHGATE.2). The capability row behind this page's
+    # "ergonomics + CI" argument, which the page previously never named. The
+    # einvoice cell states the flag and points at the two limits spelled out
+    # in the bullet below; the other two cells state NON-VERIFICATION rather
+    # than a guessed absence — this page does not assert a competitor lacks a
+    # feature it has not checked for.
+    w("<tr><th>Regression gate against a stored report</th>"
+      "<td><strong>Yes</strong> &mdash; <code>einvoice validate --baseline "
+      "&lt;prev-report.json&gt; --profile &lt;p&gt; &lt;invoice.xml&gt;</code> "
+      "fails only on findings that are <strong>new</strong> since a captured "
+      "report, so an archive that already fails can be gated today. Two "
+      "limits below, both load-bearing</td>"
+      "<td><strong>Not verified.</strong> It produces a verdict per run; we "
+      "have not checked whether it ships a diff-against-a-stored-report mode, "
+      "and this page does not guess one either way</td>"
+      "<td><strong>Not verified</strong> &mdash; same, for the same "
+      "reason</td></tr>")
+    # REPORT LANGUAGE (T-VHCMP.1). The row exists to stop a German reader
+    # inferring an English-only limitation that does not exist. It is PARITY,
+    # NOT AN ADVANTAGE, and says so in words: KoSIT is the German standards
+    # body's own tool and German is its native output — in fact the German
+    # assert text we quote is THEIRS. The two counts are read from the live
+    # catalog above and must never be flattened into one (50 official KoSIT
+    # message_de vs. German titles/fix hints on all catalogued rules); the
+    # wording follows README.md's `--lang de` section and EXIT-CODES.md.
+    # Nothing here says anything about the in-browser validator, which does
+    # NOT render German reports.
+    w("<tr><th>Report language</th>"
+      "<td>English by default. <code>--lang de</code> swaps the "
+      "human-facing text: the terminal summary and the <code>text</code> "
+      "report carry the German message, and <code>--lang de --format "
+      "html</code> produces a German document &mdash; "
+      "<code>&lt;html lang=\"de\"&gt;</code>, German headings, and on every "
+      "finding a German rule title plus a German <code>Behebung</code> fix "
+      "hint, which the catalog carries for all <strong>%d</strong> rules. "
+      "The <em>official</em> KoSIT German assert text is quoted verbatim on "
+      "the <strong>%d</strong> rules that publish one "
+      "(<code>de_source == \"kosit\"</code>); the other %d keep their "
+      "authoritative English assert sentence rather than a machine "
+      "translation, marked <code>[en]</code> in the HTML report with a note "
+      "explaining the marker. The seven machine report bodies are "
+      "byte-identical with and without the flag. <strong>This is parity "
+      "with KoSIT, not an advantage over it.</strong></td>"
+      "<td><strong>German, natively</strong> &mdash; it is the German "
+      "standards body&rsquo;s own tool, and the official German assert text "
+      "quoted in our %d-rule column is <em>theirs</em>, taken from the "
+      "artifact they publish</td>"
+      "<td><strong>Not verified.</strong> We have not checked which report "
+      "languages Mustangproject offers, so this page states nothing about "
+      "it</td></tr>"
+      % (n_catalog_rules, n_kosit_german, n_catalog_rules - n_kosit_german,
+         n_kosit_german))
     w("</table>")
     w("</div>")
     w("<p>A caution about the table: the <code>einvoice</code> column is "
@@ -2610,6 +2788,38 @@ def render_compare():
       'error, <code data-claim="exit-code-parse">%d</code> = not well-formed '
       "XML. That is the entire integration surface a CI gate needs.</li>"
       % (exit_ok, exit_fail, exit_usage, exit_parse))
+    # REGRESSION-GATE CAPABILITY (T-VHGATE.2). Emitted through _claim() with
+    # the SAME slug the two landing pages carry, so the registry description
+    # and the EN/DE landing pair govern this sentence too. That is additive:
+    # test_de_claim_parity.py scopes the landing PAIR only, and this slug IS
+    # paired there, so nothing here can become an unpaired landing claim.
+    # The command is spelled the way the CLI accepts it (einvoice.cli.USAGE),
+    # and BOTH honest limits travel with the claim.
+    w("<li><strong>A gate you can switch on over an archive that already "
+      "fails.</strong> "
+      + _claim("baseline-regression-gate",
+               "<code>einvoice validate --baseline &lt;prev-report.json&gt; "
+               "--profile &lt;p&gt; &lt;invoice.xml&gt;</code> validates the "
+               "invoice now, diffs the findings against a report captured "
+               "earlier with <code>python3 -m einvoice.report --profile "
+               "&lt;p&gt; --format json</code> (the same "
+               "<code>--profile</code> in both &mdash; a mismatch is refused "
+               "with exit&nbsp;2 rather than graded as a regression), and "
+               "returns a non-zero exit code <em>only</em> for a violation "
+               "that is <strong>new</strong> since that report. Two limits "
+               "come with it and neither is a footnote. It "
+               "<strong>tolerates pre-existing fatals by design</strong> "
+               "&mdash; that is the point &mdash; so a green "
+               "<code>--baseline</code> run means &ldquo;nothing got "
+               "worse&rdquo;, never &ldquo;this invoice conforms&rdquo;: it "
+               "is a <em>migration</em> instrument, not a conformance "
+               "verdict, and the verdict is the same command without the "
+               "flag. And it diffs one invoice against one stored report "
+               "&mdash; <code>validate-batch --baseline</code> is refused "
+               "with exit&nbsp;2 &mdash; so a legacy corpus is gated "
+               "<strong>file-by-file</strong> in a CI loop, one stored "
+               "report per invoice")
+      + ".</li>")
     w('<li><strong>Pinnable automation.</strong> A <code>uses:</code>-'
       'pinnable <a href="%s">GitHub Action</a>, a copy-paste '
       '<a href="%s">CI recipe</a> (POSIX&nbsp;sh + GitHub&nbsp;Actions / '
@@ -2668,10 +2878,12 @@ def render_compare():
       "your machine.</p>" % n_rules)
 
     w("<footer>")
-    w("Every engine figure on this page (rule count, Peppol subset, report "
-      "formats, exit codes) is rendered from the live registries by "
-      "<code>gen_site.py</code> and drift-guarded by "
-      "<code>test_site.py</code> — no hand-typed numbers. Self-contained: "
+    w("Every engine figure on this page &mdash; rule count, Peppol subset, "
+      "report formats, exit codes, and the two German-coverage counts in the "
+      "report-language row &mdash; is rendered from the live registries by "
+      "<code>gen_site.py</code>; the first four are additionally "
+      "drift-guarded by <code>test_site.py</code>. No hand-typed numbers. "
+      "Self-contained: "
       "this page opens offline with no network requests. "
       '<a href="../index.html">Back to the overview</a>.')
     w("</footer>")
@@ -3089,6 +3301,82 @@ def render_de():
                "Auch ein gr&uuml;nes Aggregat hei&szlig;t nur <em>keine "
                "implementierte fatale Regel hat ausgel&ouml;st</em> &mdash; "
                "nicht &bdquo;rechtsverbindlich konforme XRechnung&ldquo;")
+      + ".</p>")
+
+    # REGRESSIONS-GATE (T-VHGATE.2) — deutsche Fassung des englischen
+    # Absatzpaars, GLEICHER Claim-Slug in beiden Spans, damit
+    # test_de_claim_parity.py die Paritaet erzwingt. UEBERSETZTE PROSA, keine
+    # neue Aussage: Exit-Codes, empfohlene Aufzeichnung, Profilgleichheit und
+    # beide Grenzen stehen wortgleich auf der englischen Startseite und
+    # stammen aus EXIT-CODES.md. Ein deutsches ERP-Team mit Altbestand ist
+    # genau der Leser, fuer den dieser Schalter gebaut ist. Die
+    # Kommandozeilen stehen inline, wie in den beiden Absaetzen davor und
+    # danach; die <pre>-Bloecke dieser Seite gehoeren DE_COMMANDS.
+    w("<p><strong>Einfrieren, was schon kaputt ist &mdash; scheitern an dem, "
+      "was neu kaputtgeht.</strong> Diese Schleife Datei f&uuml;r Datei "
+      "verdient einen zweiten Blick, denn sie ist der Mechanismus, der ein "
+      "bestehendes Rechnungsarchiv &uuml;berhaupt einf&uuml;hrbar macht. "
+      + _claim("baseline-regression-gate",
+               "<code>--baseline &lt;vorheriger-bericht.json&gt;</code> "
+               "macht aus <code>einvoice validate</code> ein "
+               "<strong>Regressions-Gate</strong>: Es pr&uuml;ft die "
+               "Rechnung jetzt, vergleicht die Befunde mit einem "
+               "fr&uuml;her aufgezeichneten JSON-Bericht und setzt den "
+               "Exit-Code <em>nur</em> dann auf ungleich&nbsp;0, wenn ein "
+               "Versto&szlig; gegen&uuml;ber diesem Bericht "
+               "<strong>neu</strong> ist. Nichts Neues &mdash; "
+               "Exit-Code&nbsp;0, auch wenn die Rechnung weiterhin jeden "
+               "fatalen Befund von gestern tr&auml;gt. Ein neuer fataler "
+               "Befund &mdash; Exit-Code&nbsp;1, und das Dokument "
+               "<code>einvoice-conformance-diff/v1</code> nennt ihn unter "
+               "<code>new_violations</code>; was Sie behoben haben, "
+               "erscheint unter <code>resolved_violations</code>, der "
+               "Fortschritt steht also im selben Artefakt")
+      + ". Ein Lieferantenarchiv, das pro Rechnung an vier Regeln "
+      "scheitert, kann damit heute in die CI &mdash; und blockiert die "
+      "f&uuml;nfte. Aufgezeichnet wird mit <code>python3 -m einvoice.report "
+      "--profile xrechnung --format json invoice.xml &gt; "
+      "prev-report.json</code>, gepr&uuml;ft im CI-Job mit "
+      "<code>einvoice validate --baseline prev-report.json --profile "
+      "xrechnung invoice.xml</code>.</p>")
+    w("<p>"
+      + _claim("baseline-regression-gate",
+               "Drei Hinweise zu diesen beiden Zeilen, danach die zwei "
+               "Grenzen, an denen sich entscheidet, ob das der richtige "
+               "Schalter ist. Aufgezeichnet wird mit <code>python3 -m "
+               "einvoice.report</code> und nicht mit <code>einvoice "
+               "validate --json</code>, weil nur dieser Einstiegspunkt "
+               "<code>profile</code> in den erzeugten Bericht schreibt "
+               "&mdash; ein Bericht ohne Profilangabe wird zwar weiterhin "
+               "verglichen, aber ein Profilunterschied f&auml;llt dann nicht "
+               "mehr auf: Sie erhalten eine <code>note:</code>-Zeile auf "
+               "stderr, dass das Profil nicht gepr&uuml;ft werden konnte, "
+               "nicht die Ablehnung. Die "
+               "Aufzeichnung endet bei einer fehlerhaften Rechnung mit "
+               "<strong>Exit-Code&nbsp;1</strong> und schreibt den "
+               "vollst&auml;ndigen Bericht trotzdem; dieser Exit-Code ist "
+               "das erwartete Ergebnis und kein Fehler &mdash; eine Shell "
+               "mit <code>set -e</code> darf den Lauf hier nicht "
+               "abbrechen. Und beide Zeilen f&uuml;hren dasselbe "
+               "<code>--profile xrechnung</code>: Aufzeichnung und "
+               "Pr&uuml;fung m&uuml;ssen dasselbe Profil nennen, sonst wird "
+               "der Lauf mit <strong>Exit-Code&nbsp;2</strong> unter "
+               "Nennung beider Profile abgelehnt, statt Ihren "
+               "Schalterwechsel als Regression zu werten. Nun die Grenzen. "
+               "Der Vergleich <strong>toleriert bereits vorhandene fatale "
+               "Befunde bewusst</strong> &mdash; genau daf&uuml;r ist der "
+               "Schalter da &mdash;, ein gr&uuml;ner "
+               "<code>--baseline</code>-Lauf hei&szlig;t also &bdquo;nichts "
+               "ist schlechter geworden&ldquo;, nie &bdquo;diese Rechnung "
+               "ist konform&ldquo;: Es ist ein <em>Migrations</em>werkzeug, "
+               "und das Konformit&auml;tsurteil liefert derselbe Aufruf "
+               "ohne den Schalter. Und verglichen wird <strong>eine</strong> "
+               "Rechnung gegen <strong>einen</strong> gespeicherten Bericht: "
+               "<code>validate-batch --baseline</code> wird mit "
+               "Exit-Code&nbsp;2 abgelehnt, ein Altbestand wird also Datei "
+               "f&uuml;r Datei in einer CI-Schleife abgesichert, mit einem "
+               "gespeicherten Bericht je Rechnung &mdash; es gibt keinen "
+               "einzelnen Aufruf, der ein ganzes Archiv einfriert")
       + ".</p>")
 
     # PROJEKT-KONFIGURATIONSDATEI (T-VHDE.3 Haelfte B, aus T-VHCFG.1(a)) —

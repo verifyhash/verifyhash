@@ -2835,6 +2835,50 @@ def render_compare():
       "licensing</a>. It is never required to use or embed the engine.</li>")
     w("</ul>")
 
+    # ---- The two categories a real search returns (T-VHCMP.2) -------------
+    # The rest of this page compares two Java projects, but a German- or
+    # English-language search for an XRechnung check mostly returns two OTHER
+    # categories of tool. Naming them is decision support, not marketing.
+    # HONESTY LINE, enforced by the task gates: state each category
+    # NEUTRALLY, then state OUR property; never a vendor name, never a claim
+    # about anyone else's data handling, rule coverage, speed or correctness,
+    # and each category gets the case where it is the better answer.
+    w("<h2>Two other kinds of alternative you will find</h2>")
+    w("<p>The rest of this page compares two Java projects, because those "
+      "are the things an EN&nbsp;16931 engine is usually measured against. A "
+      "search in German or English mostly returns two different categories, "
+      "and you should know where they fit before you decide anything:</p>")
+    w('<ul class="rules">')
+    w("<li><strong>Free hosted validators you use online.</strong> Web forms "
+      "that check an invoice with nothing to install &mdash; along with the "
+      "self-hosted and containerised validation services in the same family. "
+      "We have measured none of them, so this page makes no claim whatsoever "
+      "about what any of them checks or how well. The only thing we can "
+      "state is our own side: the <code>einvoice</code> CLI opens no network "
+      "connection at runtime, and the "
+      '<a href="../validate/index.html">in-browser validator</a> runs the '
+      "engine inside your own tab, so the invoice is never uploaded. When "
+      "you have one invoice to check by hand, with no CI to wire up, nothing "
+      "to install and no repository to touch, you are "
+      "<strong>genuinely better served</strong> by a hosted form than by "
+      "adding a dependency &mdash; go and use one.</li>")
+    w("<li><strong>Desktop, graphical and command-line front-ends around the "
+      "official KoSIT validator.</strong> These put a window, a drop area or "
+      "a single shell command in front of the official reference "
+      "implementation. Read that as a trade running both ways: such a "
+      "front-end <em>inherits the official validator&rsquo;s correctness "
+      "authority</em> &mdash; the verdict it prints is the official one, "
+      "which is exactly what this page tells you to get before an invoice "
+      "goes to a portal &mdash; and it equally inherits the Java runtime "
+      "that validator needs on the machine. <code>einvoice</code> sits on "
+      "the other side of the same trade: no JVM to install, but a "
+      "differentially-proven pre-flight rather than the official verdict. "
+      "Neither side of that trade is a win; it is a choice about which cost "
+      "you would rather pay. If you are not a developer and what you want is "
+      "a window and a button, a GUI is <strong>the right choice</strong> and "
+      "nothing on this page is meant to argue you out of it.</li>")
+    w("</ul>")
+
     # ---- When to prefer them (the honest concessions) ----------------------
     w("<h2>When to prefer them</h2>")
     w("<p>Honestly, in several situations you should not use "

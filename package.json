@@ -3,6 +3,7 @@
   "version": "0.1.8",
   "description": "Tamper-evident, permissionless on-chain registry of code-contribution hashes, plus an offline data-provenance toolkit (the `vh` CLI).",
   "license": "Apache-2.0",
+  "author": "verifyhash <hello@verifyhash.com> (https://verifyhash.com)",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
@@ -51,6 +52,26 @@
   "engines": {
     "node": ">=18"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/verifyhash/verifyhash.git"
+  },
+  "homepage": "https://verifyhash.com",
+  "bugs": {
+    "url": "https://github.com/verifyhash/verifyhash/issues"
+  },
+  "keywords": [
+    "tamper-evident",
+    "provenance",
+    "attestation",
+    "merkle",
+    "keccak",
+    "integrity",
+    "offline",
+    "evidence",
+    "audit-trail",
+    "cli"
+  ],
   "scripts": {
     "build": "hardhat compile",
     "test": "hardhat test",

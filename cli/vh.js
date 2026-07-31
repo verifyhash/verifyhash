@@ -12,6 +12,11 @@
 //   vh prove <file> [opts]     Prove a single file belongs to an anchored repo root: build its
 //                              Merkle proof and have the on-chain verifyLeaf accept/reject it.
 
+// The package version is read from THIS package's own package.json, resolved relative to this
+// module's location (require() resolves "../package.json" against __dirname, never the cwd), so
+// `vh --version` prints the installed package's version no matter which directory it is run from.
+const PKG_VERSION = require("../package.json").version;
+
 const { hashPath, hashGit } = require("./hash");
 const { runAnchor } = require("./anchor");
 const { runVerify } = require("./verify");
@@ -128,6 +133,12 @@ function usage() {
     "  vh journal check-proof <prooffile> [--json]  the OFFLINE third-party AUDITOR command: read ONLY the proof artifact (NO journal, NO key, NO network) and verify it for its kind (inclusion or consistency). Hand an auditor a tree head + a proof file; they confirm inclusion/append-only-ness WITHOUT your log. ACCEPTED means the proof verifies against the head EMBEDDED in the artifact — compare that head against one you trust. Exit 0 ACCEPTED / 3 REJECTED / 2 usage / 1 IO — the SHARED 0/3 verify contract",
     "  vh serve-verify [--port <n>] [--host <h>] [--max-body <bytes>]  launch a tiny loopback-only (default 127.0.0.1:4180) Node-core HTTP VERIFY server (ZERO new dependency). POST /verify a seal or signed container -> JSON verdict on a CI-mappable status (200 ACCEPTED / 422 REJECTED / 400 bad request / 413 over --max-body); GET /healthz -> { ok:true }. VERIFY-ONLY: it never signs, holds NO key, writes NO file. Binds loopback by default; exposing it publicly is a HUMAN deploy step (never auto-deployed). A verified seal is NOT a timestamp (P-3). Press Ctrl-C to stop; a bad flag exits 2, a bind failure exits 1",
     "  vh fulfill-webhook [--port <n>] [--host <h>] [--max-body <bytes>] [--tolerance <sec>] --secret-env <VAR> --binding <file> (--key-env <VAR>|--key-file <p>) --out <dir> [--catalog <f>]  launch a tiny loopback-only (default 127.0.0.1:4190) Node-core HTTP FULFILLMENT webhook (ZERO new dependency): the DROP-IN that removes the human's last CODE step. POST /fulfill a Stripe-shaped paid event -> AUTHENTICATE it (HMAC over --secret-env, fail-closed), MAP its price to a plan via --binding, MINT the signed license the paid gate accepts, and DELIVER it IDEMPOTENTLY to --out (a re-delivered event returns the SAME licenseId, 200 { delivered, licenseId }; unsigned/forged/stale -> 401/400, unmappable -> 422, over --max-body -> 413). The vendor key (--key-env/--key-file) is held in memory only; the key/secret are NEVER written to disk or logs. Binds loopback by default; exposing it (real secret, real key, your domain+TLS) is a HUMAN deploy step. A license is an ACCESS credential, NOT a token (P-3). Press Ctrl-C to stop; a bad flag/config exits 2, a bind failure exits 1",
+    "",
+    "Global flags (used INSTEAD of a subcommand; both exit 0 and touch no key, file or network):",
+    "  --version, -v              print the installed verifyhash package version, bare, on one line",
+    "                             — the exact string to quote in a bug report. It is read from the package",
+    "                             itself, so it is the version npm actually installed, not a retyped copy.",
+    "  --help, -h                 print this usage. A bare invocation and the `help` subcommand do the same.",
     "",
     "trust inspect options (read-only, writes NOTHING — the onboarding companion to reconcile):",
     "  --as <bank|ledger|rentroll>  REQUIRED: which logical input <file> is (a malformed value is a usage error)",
@@ -3909,6 +3920,13 @@ async function main(argv) {
     case "--help":
     case "help":
       process.stdout.write(usage());
+      return 0;
+    // `vh --version` / `vh -v`: print the package version bare on one line and exit 0 — the string a
+    // developer pastes into a bug report. Derived from package.json at require time (never retyped),
+    // and `-v` is a top-level alias only because no verb claims it.
+    case "-v":
+    case "--version":
+      process.stdout.write(`${PKG_VERSION}\n`);
       return 0;
     default:
       process.stderr.write(`error: unknown command: ${cmd}\n\n` + usage());

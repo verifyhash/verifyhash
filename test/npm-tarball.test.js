@@ -266,6 +266,18 @@ describe("T-73.2 npm tarball: manifest gate (`npm pack --dry-run --json`, offlin
     ).to.have.length(0);
   });
 
+  it("ships package.json itself (npm's unconditional inclusion, which `vh --version` reads at runtime)", function () {
+    // cli/vh.js does `require("../package.json")` to print `vh --version`. npm includes
+    // package.json in EVERY tarball regardless of the `files` allowlist (it is one of npm's
+    // always-included files), so no `files` entry is needed — but that is a fact about npm's
+    // behaviour, not something to take on faith. This asserts it against the REAL pack report,
+    // and is what licenses cli.packaging.test.js's `ALWAYS_SHIPPED` exemption for package.json.
+    expect(
+      shipped.has("package.json"),
+      "package.json must be in the tarball — `vh --version` require()s it at runtime"
+    ).to.equal(true);
+  });
+
   it("still ships the user-facing docs (dropping docs/ wholesale is a FAIL, not a fix)", function () {
     for (const p of USER_DOCS_ALLOWLIST) {
       expect(shipped.has(p), `user-facing doc MISSING from the tarball: ${p}`).to.equal(true);

@@ -239,11 +239,20 @@ describe("T-21.1 packaging integrity: `vh` is a real installable, runnable packa
       return out;
     }
 
+    // Files npm puts in EVERY tarball no matter what `files` says, so requiring one of
+    // them cannot crash a clean install and it needs no allowlist entry. Kept to the single
+    // path we actually require (cli/vh.js reads ../package.json for `vh --version`) rather
+    // than npm's full always-included list, so this stays a pinhole and not a loophole.
+    // The claim is PROVEN, not assumed: test/npm-tarball.test.js asserts package.json is in
+    // the real `npm pack --dry-run --json` file list.
+    const ALWAYS_SHIPPED = new Set(["package.json"]);
+
     // Is a repo-relative path covered by the `files` allowlist? An allowlist entry
     // that is a directory (ends in `/` or names an existing dir) covers everything
     // under it; otherwise it must match the file exactly.
     function isShipped(relPath, files) {
       const norm = relPath.split(path.sep).join("/");
+      if (ALWAYS_SHIPPED.has(norm)) return true;
       for (const raw of files) {
         const entry = raw.replace(/^\.\//, "");
         const asDir = entry.replace(/\/$/, "");
@@ -359,6 +368,56 @@ describe("T-21.1 packaging integrity: `vh` is a real installable, runnable packa
         JSON.stringify(bundled.abi),
         "cli/abi/ContributionRegistry.json is STALE — re-export it from the hardhat artifact"
       ).to.equal(JSON.stringify(artifact.abi));
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // `vh --version` is part of the packaging contract, not a nicety: it is the
+  // string an adopter pastes into a bug report, so it must be the version npm
+  // actually installed. These tests EXECUTE the CLI and compare its stdout to
+  // package.json's `version` READ FROM THE FILE — the number is never retyped
+  // here, so a version bump can never silently desync the test from the code.
+  // -------------------------------------------------------------------------
+  describe("`vh --version` reports the packaged version", function () {
+    const { execFileSync } = require("child_process");
+    const CLI_PATH = path.join(REPO_ROOT, "cli", "vh.js");
+    // read fresh off disk rather than reusing the module-scope `pkg` so this
+    // block is self-contained proof that the printed string is file-derived.
+    const declaredVersion = JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version;
+
+    function runCli(args, cwd) {
+      return execFileSync(process.execPath, [CLI_PATH].concat(args), {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
+
+    it("package.json declares a non-empty semver-shaped version", function () {
+      expect(declaredVersion, "package.json must declare a version").to.be.a("string");
+      expect(declaredVersion).to.match(/^\d+\.\d+\.\d+/);
+    });
+
+    it("`vh --version` exits 0 and prints exactly package.json's version, bare", function () {
+      const out = runCli(["--version"], REPO_ROOT);
+      // execFileSync throws on a non-zero exit, so reaching here proves exit 0.
+      expect(out).to.equal(`${declaredVersion}\n`);
+    });
+
+    it("`vh -v` is an alias printing the identical line", function () {
+      expect(runCli(["-v"], REPO_ROOT)).to.equal(`${declaredVersion}\n`);
+    });
+
+    it("resolves the version from the package, not the cwd (run from the fs root)", function () {
+      // CLI_PATH is absolute and the cwd is a directory with no package.json above it:
+      // a cwd-relative implementation would throw or print the wrong version here.
+      const out = runCli(["--version"], path.parse(REPO_ROOT).root);
+      expect(out).to.equal(`${declaredVersion}\n`);
+    });
+
+    it("`vh --help` advertises --version and still exits 0", function () {
+      const help = runCli(["--help"], REPO_ROOT);
+      expect(help, "usage must name --version").to.contain("--version");
     });
   });
 });

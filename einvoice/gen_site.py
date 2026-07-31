@@ -4600,11 +4600,13 @@ _VALIDATE_JS = r"""
   var pyodide = null;
   var validateFn = null;
   var engineVersion = "";
-  // Object URL backing the "download this report" link of the CURRENTLY
-  // rendered result. Held so the previous one can be revoked before a new
-  // one is minted — otherwise every re-validation leaks a whole report
-  // document into the tab for as long as it stays open.
-  var reportUrl = null;
+  // EVERY object URL minted for the CURRENTLY rendered result — one per
+  // language of the downloadable report, all minted up front by
+  // reportDownload(). Held as a list so that ALL of them are revoked before
+  // a new result mints new ones; revoking only the currently selected one
+  // would park a whole report document in the tab for as long as it stays
+  // open, which is the leak this array exists to close.
+  var reportUrls = [];
 
   function setStatus(text, cls) {
     statusEl.textContent = text;
@@ -4680,11 +4682,20 @@ _VALIDATE_JS = r"""
       }
       pyodide.FS.writeFile("/engine/einvoice/" + fn, new Uint8Array(buf));
     }
-    // ONE validation run, TWO projections. build_report() is called exactly
+    // ONE validation run, THREE projections. build_report() is called exactly
     // once; the HTML the visitor downloads is the engine's OWN build_html()
     // projection of that same dict — never a second, JS-side renderer, which
     // is precisely how the CLI and the page would drift apart. The file is
     // not re-read and the engine is not re-run for the download.
+    // The German document is a SIBLING projection of the very same _rep:
+    // build_html(_rep, "de") is the engine's own catalog resolver, the same
+    // one `einvoice validate --format html --lang de` goes through, so every
+    // German string in the downloaded file comes from remediation_catalog
+    // and the vendored KoSIT Schematron — there is no second translation
+    // table and no JS-side string mapping anywhere on this page. The
+    // one-argument call below stays exactly as it was and still produces the
+    // ENGLISH document (report.build_html's lang= defaults to "en", pinned
+    // by test_report_html.py); the English default does not move.
     // The engine echoes the CALLER'S spelling of a path back into every
     // finding position (report.py's contract, pinned by test_report_html.py:
     // a CLI user who typed ``broken.xml`` reads "insertion point
@@ -4703,7 +4714,9 @@ _VALIDATE_JS = r"""
       'def _browser_validate(path, profile):\n' +
       '    _rep = _einvoice_report.build_report(path, profile=profile)\n' +
       '    return json.dumps({"report": _rep,\n' +
-      '                       "html": _einvoice_report.build_html(_rep)})\n');
+      '                       "html": _einvoice_report.build_html(_rep),\n' +
+      '                       "html_de": ' +
+      '_einvoice_report.build_html(_rep, "de")})\n');
     validateFn = pyodide.globals.get("_browser_validate");
   }
 
@@ -4807,17 +4820,69 @@ _VALIDATE_JS = r"""
   // accountant who owns the Leitweg-ID, or attach to an ERP ticket. The blob:
   // URL is same-document and local; nothing is uploaded and no request is
   // made. Returns null when there is no HTML to offer.
-  function reportDownload(html, safeName) {
+  // Both language documents are minted up front, from the two projections
+  // the single validation run already returned, and the <select> only swaps
+  // the anchor between two blobs that already exist: changing the language
+  // re-runs nothing, re-reads nothing and fetches nothing.
+  function mintReportUrl(html) {
+    var url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    reportUrls.push(url);
+    return url;
+  }
+
+  function reportDownload(html, htmlDe, safeName) {
     if (typeof html !== "string" || html === "") { return null; }
     var base = String(safeName || "invoice").replace(/\.[A-Za-z0-9]+$/, "");
     if (!base) { base = "invoice"; }
     revokeReportUrl();
-    reportUrl = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    var docs = [{
+      lang: "en",
+      label: "English",
+      name: base + "-einvoice-report.html",
+      url: mintReportUrl(html)
+    }];
+    if (typeof htmlDe === "string" && htmlDe !== "") {
+      docs.push({
+        lang: "de",
+        label: "Deutsch",
+        name: base + "-einvoice-report.de.html",
+        url: mintReportUrl(htmlDe)
+      });
+    }
     var p = document.createElement("p");
     var a = document.createElement("a");
-    a.href = reportUrl;
-    a.download = base + "-einvoice-report.html";
-    a.textContent = "Download this report (" + a.download + ")";
+    function showDoc(doc) {
+      a.href = doc.url;
+      a.download = doc.name;
+      a.textContent = "Download this report (" + a.download + ")";
+    }
+    // English is the default and stays the default: docs[0] is always the
+    // one-argument build_html(_rep) projection.
+    showDoc(docs[0]);
+    if (docs.length > 1) {
+      var lbl = document.createElement("label");
+      lbl.htmlFor = "report-lang";
+      // Names the REPORT, not the page: this control translates the
+      // downloaded document only. The page around it stays English.
+      lbl.textContent = "Language of the downloaded report: ";
+      var sel = document.createElement("select");
+      sel.id = "report-lang";
+      for (var i = 0; i < docs.length; i++) {
+        var o = document.createElement("option");
+        o.value = docs[i].lang;
+        o.textContent = docs[i].label;
+        if (i === 0) { o.selected = true; }
+        sel.appendChild(o);
+      }
+      sel.addEventListener("change", function () {
+        for (var j = 0; j < docs.length; j++) {
+          if (docs[j].lang === sel.value) { showDoc(docs[j]); return; }
+        }
+      });
+      p.appendChild(lbl);
+      p.appendChild(sel);
+      p.appendChild(document.createTextNode(" "));
+    }
     p.appendChild(a);
     p.appendChild(document.createTextNode(
       " — one self-contained HTML file, generated here in your browser. " +
@@ -4826,7 +4891,7 @@ _VALIDATE_JS = r"""
   }
 
   function revokeReportUrl() {
-    if (reportUrl) { URL.revokeObjectURL(reportUrl); reportUrl = null; }
+    while (reportUrls.length) { URL.revokeObjectURL(reportUrls.pop()); }
   }
 
   function ruleCell(ruleId, title) {
@@ -4851,11 +4916,12 @@ _VALIDATE_JS = r"""
     return td;
   }
 
-  function renderReport(report, displayName, html, safeName) {
+  function renderReport(report, displayName, html, htmlDe, safeName) {
     resultEl.textContent = "";
     // The previous result (and its download link) has just left the DOM, so
-    // its object URL is revoked here — before any new one is created, and on
-    // EVERY path including the not-well-formed early return below.
+    // ALL of its object URLs — one per offered language — are revoked here,
+    // before any new one is created, and on EVERY path including the
+    // not-well-formed early return below.
     revokeReportUrl();
     var h = document.createElement("h2");
     h.textContent = "Findings for " + displayName;
@@ -4880,7 +4946,7 @@ _VALIDATE_JS = r"""
     // Offered on BOTH outcomes: a green report is exactly the artifact an
     // evaluator forwards. Deliberately NOT offered above, on the
     // report.error early return — there is no conformance verdict to keep.
-    var dl = reportDownload(html, safeName);
+    var dl = reportDownload(html, htmlDe, safeName);
     if (dl) { resultEl.appendChild(dl); }
 
     var v = report.violations || [];
@@ -4944,12 +5010,15 @@ _VALIDATE_JS = r"""
       pyodide.FS.mkdirTree("/work");
       pyodide.FS.writeFile("/work/" + safe, new Uint8Array(buf));
       // ONE engine call; the payload carries the report dict AND the
-      // engine's own HTML projection of it (see mountEngine). The argument is
-      // the BARE name, not "/work/" + safe: mountEngine() already chdir'd
-      // Python into the mount, and the engine quotes whatever spelling it was
-      // given into each finding's position.
+      // engine's own HTML projections of it, English and German (see
+      // mountEngine). The argument is the BARE name, not "/work/" + safe:
+      // mountEngine() already chdir'd Python into the mount, and the engine
+      // quotes whatever spelling it was given into each finding's position —
+      // so BOTH documents cite "Rechnung.xml:28", produced once, by the
+      // engine.
       var payload = JSON.parse(validateFn(safe, profileSel.value));
-      renderReport(payload.report, file.name || safe, payload.html, safe);
+      renderReport(payload.report, file.name || safe, payload.html,
+                   payload.html_de, safe);
       setStatus("Done — validated locally; nothing was uploaded.", "ok");
     } catch (e) {
       setStatus("Validation errored: " + (e && e.message ? e.message :
@@ -5170,6 +5239,18 @@ def render_validate(catalog):
       "handed to you as a local <code>blob:</code> file &mdash; your invoice "
       "is still not uploaded, and neither is the report. Forward it to "
       "whoever owns the Leitweg-ID, or attach it to the ERP ticket.</p>")
+    w("<p>Next to that link, a <strong>Language of the downloaded "
+      "report</strong> selector switches that one file between English "
+      "(the default) and German &mdash; both are built by the engine from "
+      "the same single validation run, so switching re-validates nothing "
+      "and uploads nothing. Stated exactly: the German file carries German "
+      "rule titles and German <code>Behebung</code> fix hints on all "
+      "297&nbsp;catalogued rules, plus the official KoSIT German "
+      "<code>&lt;sch:assert&gt;</code> wording on the 50 rules that publish "
+      "one; an EN&nbsp;16931 core rule with no official German keeps its "
+      "English message, which the engine itself marks <code>[en]</code> and "
+      "explains in a note rather than machine-translating. The page you are "
+      "reading stays in English either way.</p>")
     w("<p>Same limits as the CLI, stated plainly: no XSD structural "
       "validation; UBL <code>Invoice</code> and UBL 2.1 <code>CreditNote</code> "
       "are both validated through the same EN 16931 engine, and so is "

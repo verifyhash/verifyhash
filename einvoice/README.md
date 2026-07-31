@@ -869,9 +869,9 @@ preprocessed Schematron artifacts also carry **syntax-binding** asserts
 syntax-layer restrictions such as "this element MUST NOT appear", "at most one of
 X", or a decimal-place cap, *not* semantic business rules. A restricted,
 data-driven evaluator (`einvoice/syntax_binding_eval.py` — a closed XPath subset,
-not a general processor) mirrors **735 of 756 UBL + 506 of 583 CII** of them, each
+not a general processor) mirrors **741 of 756 UBL + 554 of 583 CII** of them, each
 differential-proven equivalent to the official CEN Schematron at **0 divergences**
-over the corpus; the remaining **98 (21 UBL + 77 CII)** are left machine-listed as
+over the corpus; the remaining **44 (15 UBL + 29 CII)** are left machine-listed as
 `known-open` in [`COVERAGE.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/COVERAGE.md) — never guessed, never silently
 dropped. These counts are **kept strictly separate** from the 297 business rules
 and are recomputed live by `test_syntax_binding.py`.

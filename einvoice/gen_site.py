@@ -477,6 +477,27 @@ LANDING_CLAIMS = {
         "and FIX HINTS exist for all 297, and the document marks PER RULE "
         "whether that German is official KoSIT wording or a translation "
         "this project wrote (README.md's `--lang` section, EXIT-CODES.md)",
+    "pdf-container-input":
+        "a ZUGFeRD 2.x / Factur-X hybrid PDF is accepted DIRECTLY as input to "
+        "`einvoice validate` (and to `validate-batch`): the embedded "
+        "`rsm:CrossIndustryInvoice` attachment is extracted by "
+        "`einvoice.pdf_container` using the Python standard library ALONE "
+        "(no PyPDF, no Ghostscript, no network) and graded by the identical "
+        "`rules.ALL_RULES` core, the same `--profile` values and the same "
+        "exit codes a raw CII `.xml` gets — one engine, two packagings, NOT "
+        "a second engine. The limits are part of the claim and may never be "
+        "dropped from either page: the extractor reads the CLASSIC PDF "
+        "layout only, so an encrypted PDF (`/Encrypt`), a cross-reference-"
+        "stream / object-stream file (PDF 1.5+ with no classic `trailer`), a "
+        "truncated file and an unknown stream filter are REFUSED with exit "
+        "code 3, the literal token `unsupported-container` and one line "
+        "naming the concrete cause — never a guess and never a false 0; only "
+        "the FIRST embedded invoice file specification is read; and the "
+        "`FX-CONTAINER-*` checks grade the PACKAGING, not the invoice, and "
+        "surface in the report surface / `validate-batch` / `validate "
+        "--format <fmt>`, not in single-file `validate`'s default text "
+        "output or its `--json` (QUICKSTART.md \"PDF invoices\" section, "
+        "QUICKSTART.de.md section 3, EXIT-CODES.md)",
     # --- deliberately single-locale (declared in the parity allowlist) -----
     "no-german-rule-pages":
         "DE only: there are deliberately no per-rule German pages; the "
@@ -1668,6 +1689,77 @@ def render_landing():
       "rules alone. Add <code>--format json</code> for the full finding list, "
       "and <code>einvoice --explain BR-DE-15</code> prints the remediation "
       "entry for any rule id you get back.</p>")
+    # ZUGFeRD / FACTUR-X PDF CONTAINER AS INPUT (T-VHDE.2). This route was
+    # UNTAGGED prose on this page and entirely ABSENT from the German page —
+    # www/de/'s only zugferd sentence was "eine rohe CII-.xml braucht keinen
+    # PDF-Container", which a German buyer reads as a REFUSAL. Because the
+    # English sentence carried no data-claim slug, test_de_claim_parity.py
+    # could not see the asymmetry at all: registering the slug is what makes
+    # the guard bind. ZUGFeRD is a GERMAN standard, so this is a top-three
+    # question on the German surface, not a footnote.
+    #
+    # The limits below are NOT decoration: they are re-measured on the
+    # fixtures that ship in this repository (corpus/pdf/), and the honest
+    # limit prose here is the English twin of QUICKSTART.de.md section 3 —
+    # neither page may keep the capability sentence while dropping them.
+    # ZUGFeRD is written "2.x" deliberately (c&d 90): 2.5 shipped and
+    # falsifies nothing here, and pinning a minor version would age into a
+    # lie. Nothing in this block may be phrased so that CII reads as being
+    # supported ONLY through a PDF container — raw CII .xml is first-class
+    # and the lead paragraph above says so (test_www_claims.py's
+    # CII_ABSENCE_DENIALS).
+    w("<p><strong>A ZUGFeRD 2.x / Factur-X PDF is valid input.</strong> "
+      "The hybrid container is not a separate product to us: a PDF/A-3 "
+      "e-invoice carries the very same <code>rsm:%s</code> XML as an embedded "
+      "attachment, so you hand the container to the command you already "
+      "know. "
+      % _h(_CII_ROOT)
+      + _claim("pdf-container-input",
+               "<code>einvoice validate invoice.pdf</code> pulls that "
+               "attachment out <strong>with the Python standard library "
+               "alone</strong> &mdash; no PyPDF, no Ghostscript, no network "
+               "&mdash; and grades it under <em>exactly</em> the rules it "
+               "would apply to the same XML on its own. It is <strong>not a "
+               "second engine</strong>: the extracted CII runs through the "
+               "identical <code>rules.ALL_RULES</code> core, with the same "
+               "<code>--profile</code> values and the same exit codes as a "
+               "loose <code>.xml</code>. <code>validate-batch</code> walks "
+               "PDFs the same way")
+      + ":</p>")
+    w("<pre><code>einvoice validate --profile xrechnung invoice.pdf</code>"
+      "</pre>")
+    w("<p>On the Factur-X fixture that ships in this repository "
+      "(<code>corpus/pdf/facturx-valid.pdf</code>, a repository checkout "
+      "file, not a wheel file), <code>einvoice validate</code> exits "
+      "<strong>0</strong> under the CLI&rsquo;s default <code>en16931</code> "
+      "profile and <strong>1</strong> with <code>--profile xrechnung</code> "
+      "&mdash; three fatal violations (<code>BR-DE-23-b</code>, "
+      "<code>BR-DE-31</code>, <code>BR-TMP-3</code>) and two warnings. The "
+      "German CIUS layer applies to a container&rsquo;s payload exactly as it "
+      "does to loose XML; the packaging changes nothing about which rules "
+      "fire.</p>")
+    w("<p>The extractor is a PDF reader for the <strong>classic case</strong>, "
+      "and it says so instead of guessing. An encrypted PDF "
+      "(<code>/Encrypt</code>), a cross-reference-stream / object-stream "
+      "layout (PDF&nbsp;1.5+ with no classic <code>trailer</code>), a "
+      "truncated file and an unknown stream filter cannot be opened: each of "
+      "those runs ends with <strong>exit code 3</strong>, the literal token "
+      "<code>unsupported-container</code>, and one line naming the concrete "
+      "cause &mdash; never a guess, and never a false <code>0</code>. In "
+      "practice the PDF/A-3 files real ERP exporters write are the classic "
+      "case; a PDF rewritten by an optimiser may not be. Two further limits "
+      "worth knowing before you wire this into CI: only the "
+      "<strong>first</strong> embedded invoice file specification is read, "
+      "and the <code>FX-CONTAINER-*</code> checks "
+      "(<code>/AFRelationship</code>, <code>/AF</code>, the XMP Factur-X "
+      "profile and whether it agrees with the CII&rsquo;s "
+      "<code>CustomizationID</code>, the PDF/A-3 marker) grade the "
+      "<em>packaging</em> rather than the invoice &mdash; they are reported "
+      "by <code>python3 -m einvoice.report &lt;invoice.pdf&gt;</code>, by "
+      "<code>validate-batch</code> and by <code>einvoice validate --format "
+      "&lt;fmt&gt; &lt;invoice.pdf&gt;</code>, but not in single-file "
+      "<code>validate</code>&rsquo;s default text output or its "
+      "<code>--json</code>, which carry the invoice verdict.</p>")
     # CI-POLICY CAPABILITY (T-VHSELL.1): the argument that beats a free
     # official validator on ergonomics — gate a legacy corpus without a
     # day-one red build — was unstated on every page. ONE claim covers the
@@ -2580,6 +2672,75 @@ def render_de():
       "Text mitliefert, exakt diesen; sonst eine klar als &Uuml;bersetzung "
       "gekennzeichnete Fassung, die nie als amtlicher Text ausgegeben "
       "wird.</p>")
+
+    # ZUGFeRD-/FACTUR-X-PDF ALS EINGABE (T-VHDE.2) — deutsche Fassung des
+    # englischen Absatzes, GLEICHER Claim-Slug, damit die Paritaetspruefung
+    # greift. Der Anlass: die einzige zugferd-Erwaehnung auf dieser Seite war
+    # bisher der Halbsatz "eine rohe CII-.xml braucht keinen PDF-Container"
+    # direkt darueber — als Zusage gemeint, als ABSAGE lesbar. ZUGFeRD ist ein
+    # deutscher Standard; "koennt ihr ZUGFeRD-PDFs pruefen?" gehoert zu den
+    # drei haeufigsten Fragen auf genau dieser Seite.
+    #
+    # UEBERSETZTE PROSA, kein neuer deutscher REGELTEXT (c&d 14): Wortlaut und
+    # Zahlen sind aus QUICKSTART.de.md Abschnitt 3 uebernommen, das T-VHDE.1
+    # bereits gelandet hat — es wird hier KEINE zweite deutsche Darstellung
+    # derselben Grenzen erfunden. "ZUGFeRD 2.x" bleibt versionsagnostisch
+    # (c&d 90). Es darf keine Formulierung entstehen, nach der CII NUR ueber
+    # einen PDF-Container ginge (test_www_claims.CII_ABSENCE_DENIALS) — der
+    # Absatz darueber sagt ausdruecklich das Gegenteil.
+    w("<p><strong>PDF-Rechnungen (ZUGFeRD 2.x / Factur-X): dieselbe CII, "
+      "nur verpackt.</strong> Eine hybride PDF/A-3-Rechnung tr&auml;gt genau "
+      "dasselbe <code>rsm:%s</code>-XML als eingebetteten Anhang. Sie "
+      "k&ouml;nnen den Container deshalb <strong>direkt</strong> demselben "
+      "Kommando &uuml;bergeben, das Sie ohnehin benutzen: "
+      % _h(_CII_ROOT)
+      + _claim("pdf-container-input",
+               "<code>einvoice validate invoice.pdf</code> holt den Anhang "
+               "<strong>allein mit der Standardbibliothek</strong> heraus "
+               "(kein PyPDF, kein Ghostscript, kein Netzzugriff) und bewertet "
+               "ihn nach exakt denselben Regeln, die es auf dieses XML allein "
+               "anwenden w&uuml;rde. Es ist also <strong>keine zweite "
+               "Engine</strong>, sondern derselbe Pr&uuml;flauf mit einer "
+               "anderen Verpackung: derselbe "
+               "<code>rules.ALL_RULES</code>-Kern, dieselben "
+               "<code>--profile</code>-Werte, dieselben Exit-Codes. Auch "
+               "<code>validate-batch</code> l&auml;uft &uuml;ber PDFs")
+      + ". Am mitgelieferten Factur-X-Fixture aus dem Repository "
+      "(<code>corpus/pdf/facturx-valid.pdf</code> &mdash; eine Datei des "
+      "Repository-Checkouts, nicht des Wheels) endet der Lauf mit "
+      "Exit-Code&nbsp;<code>0</code> unter dem Standardprofil "
+      "<code>en16931</code> und mit <code>1</code> unter <code>--profile "
+      "xrechnung</code>: 3 fatale Verletzungen (<code>BR-DE-23-b</code>, "
+      "<code>BR-DE-31</code>, <code>BR-TMP-3</code>) und 2 Warnungen. Die "
+      "deutsche KoSIT-Schicht greift auf den Inhalt eines Containers also "
+      "genauso wie auf loses XML.</p>")
+    w("<p>Ehrliche Grenzen, die Sie kennen sollten, bevor Sie das in CI "
+      "verdrahten: Der Extraktor ist ein PDF-Leser f&uuml;r den "
+      "<strong>klassischen Fall</strong>. Verschl&uuml;sselte PDFs "
+      "(<code>/Encrypt</code>), Cross-Reference-Stream-/"
+      "Object-Stream-Layouts (PDF&nbsp;1.5+ ohne klassischen "
+      "<code>trailer</code>), abgeschnittene Dateien und unbekannte "
+      "Stream-Filter lassen sich nicht &ouml;ffnen. Diese F&auml;lle enden "
+      "mit <strong>Exit-Code&nbsp;<code>3</code></strong>, dem "
+      "w&ouml;rtlichen Token <code>unsupported-container</code> und einer "
+      "Zeile, die den konkreten Grund benennt &mdash; nie eine Vermutung und "
+      "nie eine falsche <code>0</code>. In der Praxis sind die "
+      "PDF/A-3-Dateien, die echte ERP-Exporter erzeugen, der klassische Fall; "
+      "ein von einem Optimierer neu geschriebenes PDF m&ouml;glicherweise "
+      "nicht. Gelesen wird nur die <strong>erste</strong> eingebettete "
+      "Rechnungs-Dateispezifikation. Und die "
+      "<code>FX-CONTAINER-*</code>-Pr&uuml;fungen "
+      "(<code>/AFRelationship</code>, <code>/AF</code>, das "
+      "XMP-Factur-X-Profil und seine &Uuml;bereinstimmung mit der "
+      "<code>CustomizationID</code> der CII, die PDF/A-3-Kennzeichnung) "
+      "pr&uuml;fen die <em>Verpackung</em>, nicht die Rechnung: Berichtet "
+      "werden sie von der Report-Oberfl&auml;che (<code>python3 -m "
+      "einvoice.report &lt;invoice.pdf&gt;</code>), von "
+      "<code>validate-batch</code> und von <code>einvoice validate --format "
+      "&lt;fmt&gt; &lt;invoice.pdf&gt;</code> &mdash; <strong>nicht</strong> "
+      "in der Standard-Textausgabe und nicht im <code>--json</code> des "
+      "Einzeldatei-<code>validate</code>, das das Rechnungsurteil "
+      "ausgibt.</p>")
 
     # ---- Ehrliche Abdeckung ------------------------------------------------
     w("<h2>Ehrliche Abdeckung: was ein gr&uuml;nes Ergebnis bedeutet</h2>")

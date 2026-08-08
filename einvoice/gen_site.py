@@ -178,6 +178,17 @@ DE_WALKTHROUGH_DIR = os.path.join(DE_DIR, "walkthrough")
 # Copying either tree under www/de/ is forbidden — test_site.py asserts
 # www/de/validate/ holds exactly index.html.
 DE_VALIDATE_DIR = os.path.join(DE_DIR, "validate")
+# The German edition of the licensing page (T-VHDEV.3) at
+# www/de/licensing/index.html. Same TERMS as the English page, in German:
+# Apache-2.0 for everyone (closed-source embedding included, free), plus an
+# OPTIONAL commercial license at the SAME published prices ($29 single
+# developer / $290 vendor team) that buys support and prioritised
+# rule-corpus update notices — never permission and never compliance. It is
+# a TRANSLATION of an existing argument: no German-only price, discount,
+# deadline or urgency may ever appear here, and the empty-CHECKOUT_URL
+# fallback renders in German rather than a dead or invented checkout link.
+# The two licensing pages carry hreflang alternates in BOTH directions.
+DE_LICENSING_DIR = os.path.join(DE_DIR, "licensing")
 
 # ---------------------------------------------------------------------------
 # In-browser validator ENGINE BUNDLE (T-VHWEB.1) — www/validate/engine/.
@@ -726,6 +737,11 @@ def _url_de_walkthrough():
 def _url_de_validate():
     """Absolute URL of the German edition of the browser validator."""
     return BASE_URL + "/de/validate/"
+
+
+def _url_de_licensing():
+    """Absolute URL of the German edition of the licensing page."""
+    return BASE_URL + "/de/licensing/"
 
 
 def _url_sitemap():
@@ -2332,6 +2348,34 @@ def render_landing():
     return "\n".join(p) + "\n"
 
 
+# Licensing-only styling, appended inside the single shared <style> block (no
+# second stylesheet) so it never touches any other page. ONE constant shared by
+# the English and the German licensing page: the two editions must look the
+# same, and a style tweak may never land on only one of them.
+_LICENSING_STYLE = (
+    "\n.tiers { border: 1px solid #d0d7de; border-radius: .6rem;"
+    " padding: 1rem 1.2rem; margin: 1.2rem 0; }"
+    "\n.tiers h3 { margin: 0 0 .2rem; font-size: 1.05rem; }"
+    "\n.tiers .price { font-weight: 700; font-size: 1.15rem; }"
+    "\n.buy { display: inline-block; background: #1f883d; color: #ffffff;"
+    " padding: .55rem 1.1rem; border-radius: .5rem; text-decoration: none;"
+    " font-weight: 700; margin: .4rem 0; }"
+    "\n.buy:hover { background: #1a7f37; text-decoration: none; }"
+    "\n.buy-fallback { font-weight: 600; }"
+    "\n@media (prefers-color-scheme: dark) {"
+    " .tiers { border-color: #30363d; } }")
+
+# hreflang alternates for the licensing PAGE PAIR (T-VHDEV.3). One tuple
+# consumed by BOTH renderers, so the English and the German edition are
+# guaranteed to declare the identical en/de/x-default set and can never drift
+# apart. x-default points at the English edition (the canonical language),
+# exactly as the landing / walkthrough / validator pairs already do.
+def _licensing_alternates():
+    return (("en", _url_licensing()),
+            ("de", _url_de_licensing()),
+            ("x-default", _url_licensing()))
+
+
 def render_licensing():
     """The licensing page (``www/licensing/index.html``) — pure, deterministic.
 
@@ -2349,7 +2393,10 @@ def render_licensing():
     fallback renders instead of a dead link. Same self-containment contract as
     every other surface page: one inline <style>, absolute canonical from
     BASE_URL, no <script>, no external CSS/JS/CDN/font. Includes a short German
-    summary section (``lang="de"``), matching the site's additive-German style.
+    summary section (``lang="de"``), matching the site's additive-German style,
+    which links on to the FULL German edition at ``www/de/licensing/`` — the
+    same page pair the ``en``/``de``/``x-default`` hreflang alternates in the
+    head declare (:func:`_licensing_alternates`, T-VHDEV.3).
     """
     title = ("Licensing — Apache-2.0 open source, $29 / $290 commercial "
              "license — einvoice")
@@ -2359,26 +2406,14 @@ def render_licensing():
                    "developer) or $290 (whole vendor team) commercial license "
                    "adds support and prioritised rule-corpus updates — never "
                    "required to use the engine.")
-    # Licensing-only styling, appended inside the single shared <style> block
-    # (no second stylesheet) so it never touches any other page.
-    style_extra = (
-        "\n.tiers { border: 1px solid #d0d7de; border-radius: .6rem;"
-        " padding: 1rem 1.2rem; margin: 1.2rem 0; }"
-        "\n.tiers h3 { margin: 0 0 .2rem; font-size: 1.05rem; }"
-        "\n.tiers .price { font-weight: 700; font-size: 1.15rem; }"
-        "\n.buy { display: inline-block; background: #1f883d; color: #ffffff;"
-        " padding: .55rem 1.1rem; border-radius: .5rem; text-decoration: none;"
-        " font-weight: 700; margin: .4rem 0; }"
-        "\n.buy:hover { background: #1a7f37; text-decoration: none; }"
-        "\n.buy-fallback { font-weight: 600; }"
-        "\n@media (prefers-color-scheme: dark) {"
-        " .tiers { border-color: #30363d; } }")
+    style_extra = _LICENSING_STYLE
     p = []
     w = p.append
     # Structured data: the visible "einvoice / Licensing" trail, nothing more.
     # NO `offers` node: CHECKOUT_URL is empty and the page says in words that
     # checkout is not open, so no availability could be stated honestly.
     w(_doc_head(title, description, _url_licensing(), style_extra=style_extra,
+                alternates=_licensing_alternates(),
                 ld=_ld_breadcrumb((("einvoice", _url_landing()),
                                    ("Licensing", _url_licensing())))))
     w("<body>")
@@ -2489,6 +2524,12 @@ def render_licensing():
       "ist noch nicht ge&ouml;ffnet &mdash; Fragen und Kaufinteresse: "
       "<a href=\"mailto:%s\">%s</a>.</p>" % (_h(COMMERCIAL_EMAIL),
                                              _h(COMMERCIAL_EMAIL)))
+    # Full German edition of THIS page (T-VHDEV.3) — same terms, same prices,
+    # in German. Declared as an hreflang alternate in the head above; this is
+    # the human-visible way there.
+    w("<p>Die vollst&auml;ndige deutsche Fassung dieser Seite: "
+      "<a href=\"../de/licensing/index.html\">Lizenzierung auf Deutsch</a> "
+      "&mdash; dieselben Bedingungen, dieselben Preise.</p>")
     w("</section>")
 
     w("<footer>")
@@ -2502,6 +2543,197 @@ def render_licensing():
     w("</html>")
     return "\n".join(p) + "\n"
 
+
+
+def render_de_licensing():
+    """German edition of the licensing page (``www/de/licensing/index.html``).
+
+    A TRANSLATION of :func:`render_licensing`'s argument, never a stronger or
+    different one (T-VHDEV.3). The terms it states are the SAME terms: the
+    engine is Apache-2.0 open source and free for everyone, closed-source
+    embedding included; the OPTIONAL commercial license adds email support and
+    prioritised rule-corpus update notices at the SAME published prices,
+    ``$29`` for one developer and ``$290`` for a whole vendor team. Nothing
+    German-specific may appear here — no EUR price, no local discount, no
+    deadline, no urgency, no compliance pressure, no sales call, no negotiated
+    contract. The German mandate is what creates this reader; it is NOT an
+    argument for buying a license, and this page never uses it as one.
+
+    Checkout follows the same single committed :data:`CHECKOUT_URL`
+    placeholder as the English page: when it is empty (as committed) the
+    honest German "checkout is not open yet" fallback renders instead of a
+    dead or invented link, and when a human pastes a real hosted-checkout URL
+    both editions grow a real button from the same constant.
+
+    The free official alternatives (KoSIT validator, Mustangproject) are named
+    as plainly here as the English surface names them: both are free and open
+    source, and KoSIT's is the official reference implementation. Same
+    self-containment contract as every surface page: one inline <style> (the
+    shared :data:`_LICENSING_STYLE`), absolute canonical from BASE_URL,
+    hreflang alternates BOTH directions with the English page, no <script>, no
+    external CSS/JS/CDN/font.
+    """
+    title = ("Lizenzierung — Apache-2.0 Open Source, kommerzielle Lizenz "
+             "$29 / $290 — einvoice")
+    description = ("Wie der einvoice-Konformitätsprüfer für EN 16931 / "
+                   "XRechnung lizenziert ist: Apache-2.0, Open Source und für "
+                   "alle kostenlos — auch für die Einbettung in "
+                   "Closed-Source-Produkte. Die optionale kommerzielle Lizenz "
+                   "($29 für einen Entwickler, $290 für ein ganzes "
+                   "Anbieter-Team) kauft Support und bevorzugte Hinweise auf "
+                   "Regel-Updates, nie die Nutzungserlaubnis.")
+    p = []
+    w = p.append
+    # Structured data: the visible German trail, nothing more. NO `offers`
+    # node — CHECKOUT_URL is empty and this page says so in words, exactly
+    # like the English edition.
+    w(_doc_head(title, description, _url_de_licensing(), lang="de",
+                style_extra=_LICENSING_STYLE,
+                alternates=_licensing_alternates(),
+                ld=_ld_breadcrumb((("einvoice", _url_landing()),
+                                   ("Deutsch", _url_de()),
+                                   ("Lizenzierung", _url_de_licensing())))))
+    w("<body>")
+    w("<main>")
+    # Breadcrumb (relative, offline-resolvable): this page is
+    # www/de/licensing/index.html.
+    w('<p class="crumb"><a href="../../index.html">einvoice</a> / '
+      '<a href="../index.html">Deutsch</a> / Lizenzierung</p>')
+    w("<h1>Lizenzierung</h1>")
+    w('<p class="lead">Der <code>einvoice</code>-Konformit&auml;tspr&uuml;fer '
+      "f&uuml;r EN&nbsp;16931 / XRechnung ist <strong>Open Source unter der "
+      "Apache-Lizenz&nbsp;2.0</strong> &mdash; kostenlos f&uuml;r alle, auch "
+      "f&uuml;r die Einbettung in ein Closed-Source-Produkt. Eine optionale "
+      "<strong>kommerzielle Lizenz</strong> (<strong>$29</strong> f&uuml;r "
+      "einen Entwickler, <strong>$290</strong> f&uuml;r ein ganzes "
+      "Anbieter-Team) kauft zus&auml;tzlich Support und bevorzugte Hinweise "
+      "auf &Auml;nderungen am Regelbestand. Sie kauft Bequemlichkeit, nicht "
+      "die Erlaubnis &mdash; zum Ausf&uuml;hren oder Einbetten der Engine "
+      "brauchen Sie sie nie.</p>")
+
+    w("<h2>Open Source f&uuml;r alle (Apache-2.0)</h2>")
+    w("<p>Alle Bestandteile &mdash; das Pr&uuml;fpaket, die Einbindung des "
+      "mitgelieferten Regelbestands, die CI-Rezepte, die GitHub-Action und "
+      "der Generator dieser Website &mdash; stehen unter der "
+      '<a href="%s">Apache-Lizenz&nbsp;2.0</a> (Datei <code>LICENSE</code> im '
+      "Wurzelverzeichnis des Repositorys). Diese Rechteeinr&auml;umung ist "
+      "f&uuml;r einen Hobbyisten, ein Beratungshaus und einen kommerziellen "
+      "ERP-Anbieter dieselbe: Sie d&uuml;rfen den Code kostenlos nutzen, "
+      "&auml;ndern, einbetten und weitergeben &mdash; auch innerhalb eines "
+      "Closed-Source-Produkts.</p>" % _h(_REPO_LICENSE))
+    w("<p>Die Bedingungen der Apache-2.0 sind die &uuml;blichen: Bei jeder "
+      "Weitergabe den Lizenztext und den Urhebervermerk aus der Datei "
+      '<a href="%s"><code>einvoice/NOTICE</code></a> beilegen und '
+      "ge&auml;nderte Dateien kennzeichnen. Die Lizenz enth&auml;lt "
+      "au&szlig;erdem eine ausdr&uuml;ckliche Patentlizenz und stellt die "
+      "Software &mdash; wie jede Open-Source-Lizenz &mdash; <em>wie "
+      "besehen</em> zur Verf&uuml;gung, ohne Gew&auml;hrleistung und ohne "
+      "Freistellung.</p>" % _h(_REPO_NOTICE))
+
+    w("<h2>Woher die Dateien kommen</h2>")
+    w("<p>Der Download &auml;ndert sich durch einen Kauf nicht. Das Paket "
+      "hei&szlig;t auf <strong>PyPI</strong> "
+      "<code>verifyhash-einvoice</code>; Quellcode, Regelbestand und "
+      "CI-Rezepte liegen &ouml;ffentlich im "
+      '<a href="%s">GitHub-Repository</a>, die Installationsbefehle stehen '
+      'im <a href="../index.html">deutschen Schnellstart</a>. Es gibt keinen '
+      "gesonderten, &bdquo;lizenzierten&ldquo; Build und keinen Downloadbereich "
+      "hinter einer Bezahlschranke: Vor, w&auml;hrend und nach einem Kauf "
+      "holen Sie exakt dieselben Dateien von exakt denselben zwei "
+      "Stellen.</p>" % _h(_REPO_URL))
+
+    w("<h2>Kommerzielle Lizenz &mdash; $29 und $290</h2>")
+    w("<p>Die Apache-2.0-Lizenz erlaubt das Einbetten, &Auml;ndern und "
+      "Ausliefern der Engine in einem Closed-Source-Produkt bereits "
+      "kostenlos. Die "
+      "kommerzielle Lizenz ist deshalb <strong>keine Nutzungserlaubnis</strong> "
+      "und <strong>keine Compliance-Pflicht</strong>. Sie ist ein kleiner "
+      "Selbstbedienungskauf, der die praktischen Zugaben eines laufenden "
+      "Produkts hinzuf&uuml;gt: jemanden, dem Sie schreiben k&ouml;nnen, und "
+      "eine Vorwarnung, wenn sich der Regelbestand &auml;ndert. Zwei feste "
+      "Preise, einmalig, ohne Vertragsverhandlung und ohne Termin, den Sie "
+      "buchen m&uuml;ssen:</p>")
+
+    w('<div class="tiers">')
+    w("<h3>Einzelner Entwickler &mdash; <span class=\"price\">$29</span></h3>")
+    w("<p>F&uuml;r eine einzelne Person, die <code>einvoice</code> in ein "
+      "Produkt einbettet. Enthalten:</p>")
+    w('<ul class="rules">')
+    w("<li><strong>E-Mail-Support</strong> vom Maintainer bei "
+      "Integrationsfragen (nach bestem Bem&uuml;hen, in der Regel am selben "
+      "Werktag).</li>")
+    w("<li><strong>Hinweise auf Regel-Updates</strong> &mdash; eine "
+      "Vorwarnung, wenn sich der Regelbestand von EN&nbsp;16931 / XRechnung "
+      "&auml;ndert, damit Ihre Pr&uuml;fung aktuell bleibt.</li>")
+    w("</ul>")
+    w("<h3>Anbieter-Team &mdash; <span class=\"price\">$290</span></h3>")
+    w("<p>Dieselben zwei Dinge, aber f&uuml;r ein <strong>ganzes Unternehmen "
+      "bzw. Anbieter-Team</strong> (beliebig viele Entwickler) statt f&uuml;r "
+      "eine einzelne Person, dazu Vorrang bei Support-Antworten und bei den "
+      "Update-Hinweisen. Wenn Ihre ERP-, Abrechnungs- oder "
+      "E-Rechnungs-Plattform <code>einvoice</code> mit ausliefert, ist das "
+      "die passende Variante.</p>")
+    w('</div>')
+
+    # Checkout: the SAME single committed CHECKOUT_URL placeholder the English
+    # page reads. Empty (as committed) => honest German fallback, never a dead
+    # link and never an invented URL.
+    if CHECKOUT_URL:
+        w('<p><a class="buy" href="%s">Kommerzielle Lizenz kaufen '
+          "&mdash; sicherer Checkout</a></p>" % _h(CHECKOUT_URL))
+    else:
+        w('<p class="buy-fallback">Der Checkout ist noch nicht ge&ouml;ffnet '
+          "&mdash; solange die Verkaufsabwicklung eingerichtet wird, nehmen "
+          "wir keine Zahlungen an. Schreiben Sie an %s, wenn Sie Fragen haben "
+          "oder benachrichtigt werden m&ouml;chten, sobald die Lizenzierung "
+          "&ouml;ffnet; die oben genannten Preise sind die Preise, die Sie "
+          "dann zahlen.</p>" % _h(COMMERCIAL_EMAIL))
+
+    w("<p>Was der Preis <em>nicht</em> ist: keine Geb&uuml;hr f&uuml;r die "
+      "Nutzung der Engine, an keine rechtliche oder steuerliche "
+      "&bdquo;Compliance&ldquo;-Pflicht gekn&uuml;pft und nicht nach "
+      "Anfragevolumen abgerechnet. Sie d&uuml;rfen <code>einvoice</code> "
+      "unter Apache-2.0 dauerhaft nutzen, einbetten und weitergeben, ohne "
+      "irgendetwas zu bezahlen. Die kommerzielle Lizenz kauft ausschlie&szlig;"
+      "lich den oben beschriebenen Support und die Update-Hinweise.</p>")
+
+    w("<h2>Die kostenlosen offiziellen Werkzeuge</h2>")
+    w("<p>Damit die Einordnung stimmt: Der "
+      '<a href="%s">KoSIT-Validator</a> ist die <strong>offizielle</strong> '
+      "Referenzimplementierung f&uuml;r die XRechnung-Pr&uuml;fung und ist "
+      'kostenlos und quelloffen; auch <a href="%s">Mustangproject</a> ist '
+      "kostenlose Open-Source-Software. Beide kosten Sie nichts, und keine "
+      "Lizenz auf dieser Seite ersetzt sie oder wird von ihnen verlangt. "
+      "Welches Werkzeug wof&uuml;r taugt &mdash; einschlie&szlig;lich der "
+      "Punkte, an denen die beiden anderen mehr k&ouml;nnen (XSD-Pr&uuml;fung, "
+      "vollst&auml;ndige Peppol-BIS-&Ouml;kosysteme, das Schreiben von "
+      "ZUGFeRD-PDFs) &mdash; steht im ehrlichen "
+      '<a href="../../compare/index.html">Vergleich</a> '
+      "(englischsprachig).</p>" % (_h(_KOSIT_VALIDATOR_URL), _h(_MUSTANG_URL)))
+
+    w("<h2>Fragen, oder Bescheid bekommen, wenn der Checkout &ouml;ffnet?</h2>")
+    w("<p>Schreiben Sie an <a href=\"mailto:%s\">%s</a> &mdash; das ist der "
+      "private kommerzielle Kontakt f&uuml;r Lizenzfragen; Sie m&uuml;ssen "
+      "daf&uuml;r kein &ouml;ffentliches Issue anlegen. Fragen Sie, was Sie "
+      "wollen, oder sagen Sie einfach &bdquo;bitte Bescheid geben, wenn ich "
+      "kaufen kann&ldquo;. F&uuml;r Fehler und Code bleiben "
+      "<a href=\"%s\">Quellcode und Issue-Tracker</a> auf GitHub. "
+      "Die englische Fassung dieser Seite: "
+      "<a href=\"../../licensing/index.html\">Licensing</a> &mdash; "
+      "dieselben Bedingungen, dieselben Preise.</p>"
+      % (_h(COMMERCIAL_EMAIL), _h(COMMERCIAL_EMAIL), _h(_REPO_ISSUES)))
+
+    w("<footer>")
+    w("Generiert von <code>gen_site.py</code>. Diese Seite ist "
+      "eigenst&auml;ndig und &ouml;ffnet offline ohne Netzwerkzugriffe. "
+      "Ma&szlig;geblich ist der Lizenztext in der Datei <code>LICENSE</code> "
+      "des Repositorys; diese Seite ist eine Zusammenfassung in einfacher "
+      "Sprache und ersetzt ihn nicht. Sie ist auch keine Rechtsberatung.")
+    w("</footer>")
+    w("</main>")
+    w("</body>")
+    w("</html>")
+    return "\n".join(p) + "\n"
 
 
 # External anchor targets for the comparison page — the two alternatives'
@@ -3656,10 +3888,16 @@ def render_de():
       "roten CI-Lauf zur bestandenen Pr&uuml;fung, auf Deutsch "
       '(auch als <a href="../walkthrough/index.html">englische Fassung</a>).'
       "</li>")
-    w('<li><a href="../licensing/index.html">Lizenz</a> &mdash; Apache-2.0 '
+    # Licensing: the GERMAN edition (T-VHDEV.3) — the money page must not
+    # switch this reader into English the moment they ask what it costs. The
+    # English page stays one click away from there (hreflang alternates both
+    # directions plus a visible link at the bottom of each edition).
+    w('<li><a href="licensing/index.html">Lizenz</a> &mdash; Apache-2.0 '
       "f&uuml;r alle, auch f&uuml;r Closed-Source-Einbettung; die optionale "
       "kommerzielle Lizenz ($29&nbsp;/&nbsp;$290) kauft Support und "
-      "Update-Hinweise, nie die Nutzungserlaubnis.</li>")
+      "Update-Hinweise, nie die Nutzungserlaubnis "
+      '(auch als <a href="../licensing/index.html">englische Fassung</a>).'
+      "</li>")
     w('<li><a href="../index.html">English overview</a> &mdash; die '
       "ausf&uuml;hrliche englische Produktseite mit der vollst&auml;ndigen "
       "Abdeckungs-Geschichte und den Sicherheitsdetails zum Parsen nicht "
@@ -5756,7 +5994,7 @@ def render_sitemap(catalog):
     """
     locs = [_url_landing(), _url_hub(), _url_walkthrough(), _url_licensing(),
             _url_compare(), _url_validate(), _url_de(), _url_de_walkthrough(),
-            _url_de_validate()]
+            _url_de_validate(), _url_de_licensing()]
     locs += [_url_rule(rid) for rid in indexable_rule_ids(catalog)]
     lines = []
     w = lines.append
@@ -5904,6 +6142,7 @@ VALIDATE_PATH = os.path.join(VALIDATE_DIR, "index.html")
 DE_PATH = os.path.join(DE_DIR, "index.html")
 DE_WALKTHROUGH_PATH = os.path.join(DE_WALKTHROUGH_DIR, "index.html")
 DE_VALIDATE_PATH = os.path.join(DE_VALIDATE_DIR, "index.html")
+DE_LICENSING_PATH = os.path.join(DE_LICENSING_DIR, "index.html")
 SITEMAP_PATH = os.path.join(SITE_DIR, "sitemap.xml")
 ROBOTS_PATH = os.path.join(SITE_DIR, "robots.txt")
 
@@ -5930,6 +6169,10 @@ def render_surface(catalog):
         # Same renderer, same script blob, same engine bundle — German
         # strings only (T-VHDEV.1).
         DE_VALIDATE_PATH: render_validate(catalog, lang="de"),
+        # Same terms and the same published prices as LICENSING_PATH, in
+        # German (T-VHDEV.3). Registered HERE and nowhere else, so write()
+        # emits it and check() byte-compares it against a fresh render.
+        DE_LICENSING_PATH: render_de_licensing(),
         SITEMAP_PATH: render_sitemap(catalog),
         ROBOTS_PATH: render_robots(),
         # The link-preview card (bytes, like the engine bundle) — registered

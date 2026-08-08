@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lizenzierung — Apache-2.0 Open Source, kommerzielle Lizenz $29 / $290 — einvoice</title>
+<meta name="description" content="Wie der einvoice-Konformitätsprüfer für EN 16931 / XRechnung lizenziert ist: Apache-2.0, Open Source und für alle kostenlos — auch für die Einbettung in Closed-Source-Produkte. Die optionale kommerzielle Lizenz ($29 für einen Entwickler, $290 für ein ganzes Anbieter-Team) kauft Support und bevorzugte Hinweise auf Regel-Updates, nie die Nutzungserlaubnis.">
+<link rel="canonical" href="https://verifyhash.com/einvoice/de/licensing/">
+<link rel="alternate" hreflang="en" href="https://verifyhash.com/einvoice/licensing/">
+<link rel="alternate" hreflang="de" href="https://verifyhash.com/einvoice/de/licensing/">
+<link rel="alternate" hreflang="x-default" href="https://verifyhash.com/einvoice/licensing/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="einvoice">
+<meta property="og:title" content="Lizenzierung — Apache-2.0 Open Source, kommerzielle Lizenz $29 / $290 — einvoice">
+<meta property="og:description" content="Wie der einvoice-Konformitätsprüfer für EN 16931 / XRechnung lizenziert ist: Apache-2.0, Open Source und für alle kostenlos — auch für die Einbettung in Closed-Source-Produkte. Die optionale kommerzielle Lizenz ($29 für einen Entwickler, $290 für ein ganzes Anbieter-Team) kauft Support und bevorzugte Hinweise auf Regel-Updates, nie die Nutzungserlaubnis.">
+<meta property="og:url" content="https://verifyhash.com/einvoice/de/licensing/">
+<meta property="og:locale" content="de_DE">
+<meta property="og:image" content="https://verifyhash.com/einvoice/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="einvoice: EN 16931 / XRechnung conformance. 297 business rules · engine 0.2.10.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Lizenzierung — Apache-2.0 Open Source, kommerzielle Lizenz $29 / $290 — einvoice">
+<meta name="twitter:description" content="Wie der einvoice-Konformitätsprüfer für EN 16931 / XRechnung lizenziert ist: Apache-2.0, Open Source und für alle kostenlos — auch für die Einbettung in Closed-Source-Produkte. Die optionale kommerzielle Lizenz ($29 für einen Entwickler, $290 für ein ganzes Anbieter-Team) kauft Support und bevorzugte Hinweise auf Regel-Updates, nie die Nutzungserlaubnis.">
+<meta name="twitter:image" content="https://verifyhash.com/einvoice/og-card.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "einvoice", "item": "https://verifyhash.com/einvoice/"}, {"@type": "ListItem", "position": 2, "name": "Deutsch", "item": "https://verifyhash.com/einvoice/de/"}, {"@type": "ListItem", "position": 3, "name": "Lizenzierung", "item": "https://verifyhash.com/einvoice/de/licensing/"}]}</script>
+<style>:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  line-height: 1.5; margin: 0; padding: 2rem 1rem; color: #1f2328;
+  background: #ffffff; }
+main { max-width: 46rem; margin: 0 auto; }
+a { color: #0969da; }
+a:hover { text-decoration: none; }
+.crumb { color: #57606a; font-size: .8rem; text-transform: uppercase;
+  letter-spacing: .04em; margin: 0 0 .5rem; }
+.crumb a { color: inherit; text-decoration: none; }
+.crumb a:hover { text-decoration: underline; }
+.lead { font-size: 1.05rem; color: #24292f; }
+.fam { margin: 2rem 0 0; }
+.fam h2 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.25rem; margin: 0 0 .2rem; }
+.fam .intro { color: #57606a; font-size: .92rem; margin: 0 0 .6rem; }
+ul.rules { list-style: none; padding: 0; margin: 0; display: grid;
+  gap: .3rem; }
+ul.rules code { font-size: .85em; }
+.toc { columns: 2; column-gap: 2rem; font-size: .95rem; }
+.onramp { border: 1px solid #d0d7de; border-radius: .6rem; padding: 1rem 1.2rem;
+  margin: 1.5rem 0; }
+.onramp h2 { margin-top: 0; }
+.page-cta { border: 1px solid #d0d7de; border-radius: .6rem;
+  padding: .9rem 1.1rem; margin: 1.75rem 0 0; font-size: .95rem; }
+.page-cta p { margin: 0 0 .5rem; color: #57606a; }
+.page-cta ul.rules { gap: .45rem; }
+h1 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.9rem; margin: 0; }
+.title { font-size: 1.15rem; margin: .35rem 0 .3rem; color: #24292f; }
+.title-de { font-size: 1.05rem; margin: 0 0 .35rem; color: #57606a; }
+.prov-de { font-size: .78rem; color: #57606a; margin: 0 0 1.5rem; }
+[lang="de"] { }
+.sev { display: inline-block; font-size: .8rem; font-weight: 700;
+  padding: .1rem .5rem; border-radius: .5rem; border: 1px solid #d0d7de; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .55rem 1rem;
+  margin: 0; }
+dt { font-weight: 700; color: #57606a; }
+dd { margin: 0; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #f6f8fa; padding: .1rem .3rem; border-radius: .3rem;
+  font-size: .92em; overflow-wrap: anywhere; }
+pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: .5rem;
+  padding: .7rem .9rem; overflow-x: auto; font-size: .82rem; line-height: 1.5;
+  margin: .6rem 0; }
+pre code { background: none; padding: 0; overflow-wrap: normal;
+  white-space: pre; }
+.assert { border-left: 3px solid #d0d7de; padding-left: .8rem; margin: 0;
+  color: #24292f; }
+.terms code { margin-right: .3rem; }
+footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
+  border-top: 1px solid #d0d7de; padding-top: 1rem; }
+@media (max-width: 480px) {
+  dl { grid-template-columns: 1fr; gap: .15rem 0; }
+  dl dt { margin-top: .55rem; }
+  dl dt:first-child { margin-top: 0; }
+}
+@media (prefers-color-scheme: dark) {
+  body { color: #e6edf3; background: #0d1117; }
+  .title, .assert, dd, .lead { color: #e6edf3; }
+  .crumb, dt, footer, .title-de, .prov-de, .fam .intro { color: #8b949e; }
+  code { background: #161b22; }
+  pre { background: #161b22; border-color: #30363d; }
+  .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
+  .page-cta p { color: #8b949e; }
+  a { color: #4493f8; }
+}
+.tiers { border: 1px solid #d0d7de; border-radius: .6rem; padding: 1rem 1.2rem; margin: 1.2rem 0; }
+.tiers h3 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.tiers .price { font-weight: 700; font-size: 1.15rem; }
+.buy { display: inline-block; background: #1f883d; color: #ffffff; padding: .55rem 1.1rem; border-radius: .5rem; text-decoration: none; font-weight: 700; margin: .4rem 0; }
+.buy:hover { background: #1a7f37; text-decoration: none; }
+.buy-fallback { font-weight: 600; }
+@media (prefers-color-scheme: dark) { .tiers { border-color: #30363d; } }</style>
+</head>
+<body>
+<main>
+<p class="crumb"><a href="../../index.html">einvoice</a> / <a href="../index.html">Deutsch</a> / Lizenzierung</p>
+<h1>Lizenzierung</h1>
+<p class="lead">Der <code>einvoice</code>-Konformit&auml;tspr&uuml;fer f&uuml;r EN&nbsp;16931 / XRechnung ist <strong>Open Source unter der Apache-Lizenz&nbsp;2.0</strong> &mdash; kostenlos f&uuml;r alle, auch f&uuml;r die Einbettung in ein Closed-Source-Produkt. Eine optionale <strong>kommerzielle Lizenz</strong> (<strong>$29</strong> f&uuml;r einen Entwickler, <strong>$290</strong> f&uuml;r ein ganzes Anbieter-Team) kauft zus&auml;tzlich Support und bevorzugte Hinweise auf &Auml;nderungen am Regelbestand. Sie kauft Bequemlichkeit, nicht die Erlaubnis &mdash; zum Ausf&uuml;hren oder Einbetten der Engine brauchen Sie sie nie.</p>
+<h2>Open Source f&uuml;r alle (Apache-2.0)</h2>
+<p>Alle Bestandteile &mdash; das Pr&uuml;fpaket, die Einbindung des mitgelieferten Regelbestands, die CI-Rezepte, die GitHub-Action und der Generator dieser Website &mdash; stehen unter der <a href="https://github.com/verifyhash/verifyhash/blob/main/LICENSE">Apache-Lizenz&nbsp;2.0</a> (Datei <code>LICENSE</code> im Wurzelverzeichnis des Repositorys). Diese Rechteeinr&auml;umung ist f&uuml;r einen Hobbyisten, ein Beratungshaus und einen kommerziellen ERP-Anbieter dieselbe: Sie d&uuml;rfen den Code kostenlos nutzen, &auml;ndern, einbetten und weitergeben &mdash; auch innerhalb eines Closed-Source-Produkts.</p>
+<p>Die Bedingungen der Apache-2.0 sind die &uuml;blichen: Bei jeder Weitergabe den Lizenztext und den Urhebervermerk aus der Datei <a href="https://github.com/verifyhash/verifyhash/blob/main/einvoice/NOTICE"><code>einvoice/NOTICE</code></a> beilegen und ge&auml;nderte Dateien kennzeichnen. Die Lizenz enth&auml;lt au&szlig;erdem eine ausdr&uuml;ckliche Patentlizenz und stellt die Software &mdash; wie jede Open-Source-Lizenz &mdash; <em>wie besehen</em> zur Verf&uuml;gung, ohne Gew&auml;hrleistung und ohne Freistellung.</p>
+<h2>Woher die Dateien kommen</h2>
+<p>Der Download &auml;ndert sich durch einen Kauf nicht. Das Paket hei&szlig;t auf <strong>PyPI</strong> <code>verifyhash-einvoice</code>; Quellcode, Regelbestand und CI-Rezepte liegen &ouml;ffentlich im <a href="https://github.com/verifyhash/verifyhash">GitHub-Repository</a>, die Installationsbefehle stehen im <a href="../index.html">deutschen Schnellstart</a>. Es gibt keinen gesonderten, &bdquo;lizenzierten&ldquo; Build und keinen Downloadbereich hinter einer Bezahlschranke: Vor, w&auml;hrend und nach einem Kauf holen Sie exakt dieselben Dateien von exakt denselben zwei Stellen.</p>
+<h2>Kommerzielle Lizenz &mdash; $29 und $290</h2>
+<p>Die Apache-2.0-Lizenz erlaubt das Einbetten, &Auml;ndern und Ausliefern der Engine in einem Closed-Source-Produkt bereits kostenlos. Die kommerzielle Lizenz ist deshalb <strong>keine Nutzungserlaubnis</strong> und <strong>keine Compliance-Pflicht</strong>. Sie ist ein kleiner Selbstbedienungskauf, der die praktischen Zugaben eines laufenden Produkts hinzuf&uuml;gt: jemanden, dem Sie schreiben k&ouml;nnen, und eine Vorwarnung, wenn sich der Regelbestand &auml;ndert. Zwei feste Preise, einmalig, ohne Vertragsverhandlung und ohne Termin, den Sie buchen m&uuml;ssen:</p>
+<div class="tiers">
+<h3>Einzelner Entwickler &mdash; <span class="price">$29</span></h3>
+<p>F&uuml;r eine einzelne Person, die <code>einvoice</code> in ein Produkt einbettet. Enthalten:</p>
+<ul class="rules">
+<li><strong>E-Mail-Support</strong> vom Maintainer bei Integrationsfragen (nach bestem Bem&uuml;hen, in der Regel am selben Werktag).</li>
+<li><strong>Hinweise auf Regel-Updates</strong> &mdash; eine Vorwarnung, wenn sich der Regelbestand von EN&nbsp;16931 / XRechnung &auml;ndert, damit Ihre Pr&uuml;fung aktuell bleibt.</li>
+</ul>
+<h3>Anbieter-Team &mdash; <span class="price">$290</span></h3>
+<p>Dieselben zwei Dinge, aber f&uuml;r ein <strong>ganzes Unternehmen bzw. Anbieter-Team</strong> (beliebig viele Entwickler) statt f&uuml;r eine einzelne Person, dazu Vorrang bei Support-Antworten und bei den Update-Hinweisen. Wenn Ihre ERP-, Abrechnungs- oder E-Rechnungs-Plattform <code>einvoice</code> mit ausliefert, ist das die passende Variante.</p>
+</div>
+<p class="buy-fallback">Der Checkout ist noch nicht ge&ouml;ffnet &mdash; solange die Verkaufsabwicklung eingerichtet wird, nehmen wir keine Zahlungen an. Schreiben Sie an hello@verifyhash.com, wenn Sie Fragen haben oder benachrichtigt werden m&ouml;chten, sobald die Lizenzierung &ouml;ffnet; die oben genannten Preise sind die Preise, die Sie dann zahlen.</p>
+<p>Was der Preis <em>nicht</em> ist: keine Geb&uuml;hr f&uuml;r die Nutzung der Engine, an keine rechtliche oder steuerliche &bdquo;Compliance&ldquo;-Pflicht gekn&uuml;pft und nicht nach Anfragevolumen abgerechnet. Sie d&uuml;rfen <code>einvoice</code> unter Apache-2.0 dauerhaft nutzen, einbetten und weitergeben, ohne irgendetwas zu bezahlen. Die kommerzielle Lizenz kauft ausschlie&szlig;lich den oben beschriebenen Support und die Update-Hinweise.</p>
+<h2>Die kostenlosen offiziellen Werkzeuge</h2>
+<p>Damit die Einordnung stimmt: Der <a href="https://github.com/itplr-kosit/validator">KoSIT-Validator</a> ist die <strong>offizielle</strong> Referenzimplementierung f&uuml;r die XRechnung-Pr&uuml;fung und ist kostenlos und quelloffen; auch <a href="https://github.com/ZUGFeRD/mustangproject">Mustangproject</a> ist kostenlose Open-Source-Software. Beide kosten Sie nichts, und keine Lizenz auf dieser Seite ersetzt sie oder wird von ihnen verlangt. Welches Werkzeug wof&uuml;r taugt &mdash; einschlie&szlig;lich der Punkte, an denen die beiden anderen mehr k&ouml;nnen (XSD-Pr&uuml;fung, vollst&auml;ndige Peppol-BIS-&Ouml;kosysteme, das Schreiben von ZUGFeRD-PDFs) &mdash; steht im ehrlichen <a href="../../compare/index.html">Vergleich</a> (englischsprachig).</p>
+<h2>Fragen, oder Bescheid bekommen, wenn der Checkout &ouml;ffnet?</h2>
+<p>Schreiben Sie an <a href="mailto:hello@verifyhash.com">hello@verifyhash.com</a> &mdash; das ist der private kommerzielle Kontakt f&uuml;r Lizenzfragen; Sie m&uuml;ssen daf&uuml;r kein &ouml;ffentliches Issue anlegen. Fragen Sie, was Sie wollen, oder sagen Sie einfach &bdquo;bitte Bescheid geben, wenn ich kaufen kann&ldquo;. F&uuml;r Fehler und Code bleiben <a href="https://github.com/verifyhash/verifyhash/issues">Quellcode und Issue-Tracker</a> auf GitHub. Die englische Fassung dieser Seite: <a href="../../licensing/index.html">Licensing</a> &mdash; dieselben Bedingungen, dieselben Preise.</p>
+<footer>
+Generiert von <code>gen_site.py</code>. Diese Seite ist eigenst&auml;ndig und &ouml;ffnet offline ohne Netzwerkzugriffe. Ma&szlig;geblich ist der Lizenztext in der Datei <code>LICENSE</code> des Repositorys; diese Seite ist eine Zusammenfassung in einfacher Sprache und ersetzt ihn nicht. Sie ist auch keine Rechtsberatung.
+</footer>
+</main>
+</body>
+</html>

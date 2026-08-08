@@ -480,12 +480,14 @@ def main():
 
     # ---- (3) pairwise distinctness across the non-exempt sitemap pages ----
     distinct_set = sorted(set(listed) - exempt)
-    # NINE since T-VHDEV.1: the browser validator ships an English and a
-    # German edition, and both are indexable surface pages with their own
-    # card. The count stays EXACT so that a page joining the indexable
-    # surface has to be admitted here on purpose.
-    check(len(distinct_set) == 9,
-          "expected 9 non-rule-detail indexable pages to hold to pairwise "
+    # TEN since T-VHDEV.3: the browser validator ships an English and a German
+    # edition (T-VHDEV.1) and so does the licensing page (T-VHDEV.3); all four
+    # are indexable surface pages with their own card. The count stays EXACT so
+    # that a page joining the indexable surface has to be admitted here on
+    # purpose — and the pairwise loop below is what proves a translated page
+    # ships its OWN og:title/og:description rather than echoing its twin's.
+    check(len(distinct_set) == 10,
+          "expected 10 non-rule-detail indexable pages to hold to pairwise "
           "distinctness, found %d (%s)" % (len(distinct_set), distinct_set))
     for key in ("og:title", "og:description"):
         seen = {}

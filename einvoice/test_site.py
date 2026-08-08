@@ -221,6 +221,10 @@ SURFACE_LDJSON_TYPES = {
     # more claim: its JSON-LD is the same WebApplication node with German
     # name/description and its own canonical.
     "de/validate/index.html": {"WebApplication"},
+    # The German edition of the licensing page (T-VHDEV.3) — same visible
+    # trail claim as the English licensing page, in German, and likewise
+    # with NO `offers` node: CHECKOUT_URL is empty and the page says so.
+    "de/licensing/index.html": {"BreadcrumbList"},
 }
 
 # ---------------------------------------------------------------------------
@@ -565,6 +569,7 @@ def main():
     de_path = os.path.join(WWW_DIR, "de", "index.html")
     de_walkthrough_path = os.path.join(WWW_DIR, "de", "walkthrough", "index.html")
     de_validate_path = os.path.join(WWW_DIR, "de", "validate", "index.html")
+    de_licensing_path = os.path.join(WWW_DIR, "de", "licensing", "index.html")
     sitemap_path = os.path.join(WWW_DIR, "sitemap.xml")
     robots_path = os.path.join(WWW_DIR, "robots.txt")
     engine_dir = os.path.join(WWW_DIR, "validate", "engine")
@@ -577,6 +582,7 @@ def main():
                       (de_path, "www/de/index.html"),
                       (de_walkthrough_path, "www/de/walkthrough/index.html"),
                       (de_validate_path, "www/de/validate/index.html"),
+                      (de_licensing_path, "www/de/licensing/index.html"),
                       (sitemap_path, "www/sitemap.xml"),
                       (robots_path, "www/robots.txt")):
         check(os.path.exists(pth), "surface file missing: %s" % name)
@@ -615,6 +621,8 @@ def main():
         html_files.append(de_walkthrough_path)
     if os.path.exists(de_validate_path):
         html_files.append(de_validate_path)
+    if os.path.exists(de_licensing_path):
+        html_files.append(de_licensing_path)
     for rid in sorted(want & have):
         rp = os.path.join(RULES_DIR, rid, "index.html")
         if os.path.exists(rp):
@@ -659,7 +667,7 @@ def main():
                     _gen._url_walkthrough(), _gen._url_licensing(),
                     _gen._url_compare(), _gen._url_validate(),
                     _gen._url_de(), _gen._url_de_walkthrough(),
-                    _gen._url_de_validate()}
+                    _gen._url_de_validate(), _gen._url_de_licensing()}
         indexable = set(_gen.indexable_rule_ids(catalog))
         check(indexable <= want,
               "indexable_rule_ids() returned ids outside the catalog: %s"
@@ -709,7 +717,8 @@ def main():
                        _gen._url_validate(): validate_path,
                        _gen._url_de(): de_path,
                        _gen._url_de_walkthrough(): de_walkthrough_path,
-                       _gen._url_de_validate(): de_validate_path}
+                       _gen._url_de_validate(): de_validate_path,
+                       _gen._url_de_licensing(): de_licensing_path}
         for rid in (want & have):
             loc_to_file[_gen._url_rule(rid)] = os.path.join(
                 RULES_DIR, rid, "index.html")
@@ -1340,7 +1349,7 @@ def main():
                     _gen._url_walkthrough(), _gen._url_licensing(),
                     _gen._url_compare(), _gen._url_validate(),
                     _gen._url_de(), _gen._url_de_walkthrough(),
-                    _gen._url_de_validate()}
+                    _gen._url_de_validate(), _gen._url_de_licensing()}
     crumb_re = re.compile(r'<p class="crumb">(.*?)</p>', re.S)
 
     for rel, allowed in sorted(SURFACE_LDJSON_TYPES.items()):
@@ -1661,9 +1670,17 @@ def main():
               "per-rule German pages exist under www/de/rules/ (thin-content "
               "hard line)")
         de_entries = sorted(os.listdir(de_dir))
-        check(de_entries == ["index.html", "validate", "walkthrough"],
-              "www/de/ must hold exactly index.html + validate/ + "
-              "walkthrough/, got: %r" % de_entries)
+        check(de_entries == ["index.html", "licensing", "validate",
+                             "walkthrough"],
+              "www/de/ must hold exactly index.html + licensing/ + "
+              "validate/ + walkthrough/, got: %r" % de_entries)
+        de_lic_dir = os.path.join(de_dir, "licensing")
+        check(os.path.isdir(de_lic_dir)
+              and sorted(os.listdir(de_lic_dir)) == ["index.html"],
+              "www/de/licensing/ must hold exactly index.html (one German "
+              "licensing page), got: %r"
+              % (sorted(os.listdir(de_lic_dir))
+                 if os.path.isdir(de_lic_dir) else None))
         de_val_dir = os.path.join(de_dir, "validate")
         check(os.path.isdir(de_val_dir)
               and sorted(os.listdir(de_val_dir)) == ["index.html"],
@@ -1780,15 +1797,119 @@ def main():
               % (de_alts_v.get("en"),
                  en_canon_m.group(1) if en_canon_m else None))
 
+    # ---- (h2b) LICENSING LANGUAGE PAIR (T-VHDEV.3) ------------------------
+    # www/licensing/index.html and www/de/licensing/index.html are the SAME
+    # offer in two languages: the page that asks a German buyer for money must
+    # not switch them into English, and the two editions must declare each
+    # other so neither is treated as a competing near-duplicate. Same three
+    # alternates on both (en -> English, de -> German, x-default -> English,
+    # the canonical language), every href from the _url_*() helpers.
+    #
+    # The rest of this block is the HONESTY pin: the German edition is a
+    # TRANSLATION of the English argument, so it may not carry a price, a
+    # currency, a deadline or an urgency device the English page does not.
+    if os.path.exists(licensing_path) and os.path.exists(de_licensing_path):
+        en_lic_raw = open(licensing_path, encoding="utf-8").read()
+        de_lic_raw = open(de_licensing_path, encoding="utf-8").read()
+        want_lic_alts = {
+            "en": _gen._url_licensing(),
+            "de": _gen._url_de_licensing(),
+            "x-default": _gen._url_licensing(),
+        }
+        for label, raw, want_canon, want_lang in (
+                ("www/licensing/index.html", en_lic_raw,
+                 _gen._url_licensing(), "en"),
+                ("www/de/licensing/index.html", de_lic_raw,
+                 _gen._url_de_licensing(), "de")):
+            pairs = alt_re.findall(raw)
+            check(len(pairs) == 3,
+                  "%s: expected exactly 3 hreflang link tags, got %d (%r)"
+                  % (label, len(pairs), pairs))
+            got = {hl: href for hl, href in pairs}
+            check(len(got) == 3,
+                  "%s: duplicate hreflang value(s) among %r" % (label, pairs))
+            check(got == want_lic_alts,
+                  "%s: hreflang alternates are %r, expected %r"
+                  % (label, got, want_lic_alts))
+            cm = canon_re.search(raw)
+            check(cm is not None and cm.group(1) == want_canon,
+                  "%s: canonical is %r, expected self-referential %r"
+                  % (label, cm.group(1) if cm else None, want_canon))
+            check('<html lang="%s">' % want_lang in raw,
+                  "%s: does not declare <html lang=\"%s\">"
+                  % (label, want_lang))
+
+        # The German landing sends a reader asking about price to the GERMAN
+        # licensing page, not the English one (the de-relative href), while the
+        # English edition stays reachable from the German tree.
+        check('href="licensing/index.html"' in de_raw,
+              "www/de/index.html has no href=\"licensing/index.html\" link to "
+              "the German licensing page")
+
+        de_lic_txt = _visible_text(de_lic_raw)
+        en_lic_txt = _visible_text(en_lic_raw)
+
+        # PRICE PARITY. Every currency amount rendered on the German page must
+        # also be rendered on the English page — a German-only price (or a
+        # German-only currency) is exactly the failure this pins.
+        money_re = re.compile(r"(?:[$€£]\s?\d[\d.,]*"
+                              r"|\d[\d.,]*\s?(?:EUR|USD|Euro))")
+        de_money = set(money_re.findall(de_lic_txt))
+        en_money = set(money_re.findall(en_lic_txt))
+        check(de_money <= en_money,
+              "German licensing page shows amount(s) the English page does "
+              "not: %r" % sorted(de_money - en_money))
+        check({"$29", "$290"} <= de_money,
+              "German licensing page does not show BOTH published prices "
+              "($29 / $290); got %r" % sorted(de_money))
+        check(not re.search(r"[€£]|\bEUR\b|\bEuro\b", de_lic_txt),
+              "German licensing page invents a non-USD price/currency")
+
+        # NO URGENCY / SCARCITY / SALES-CALL DEVICE on the German page. The
+        # buyer pool exists because of a legal mandate; that is never an
+        # argument for buying, and this page never turns it into one.
+        for bad in ("Rabatt", "Sonderpreis", "Angebot endet", "nur noch",
+                    "begrenzt", "jetzt zugreifen", "Frist", "Deadline",
+                    "Beratungsgespräch", "Demo buchen", "Termin buchen",
+                    "Angebot anfordern", "Vertrieb kontaktieren"):
+            check(bad.lower() not in de_lic_txt.lower(),
+                  "German licensing page uses an urgency/sales device: %r"
+                  % bad)
+
+        # The free official alternatives are named as plainly as anywhere else
+        # on the surface: both free, KoSIT's the official one. No FUD.
+        check("KoSIT" in de_lic_txt and "Mustangproject" in de_lic_txt,
+              "German licensing page does not name the free KoSIT validator "
+              "and Mustangproject")
+        check("kostenlos" in de_lic_txt.lower()
+              and "offizielle" in de_lic_txt.lower(),
+              "German licensing page does not say plainly that the official "
+              "alternatives are free")
+
+        # CHECKOUT: the German page follows the SAME committed CHECKOUT_URL
+        # placeholder as the English one. Empty (as committed) => an honest
+        # German 'not open yet' sentence plus the contact address, and NO buy
+        # link at all — never a dead or invented checkout URL.
+        if not _gen.CHECKOUT_URL:
+            check("Checkout ist noch nicht" in de_lic_txt,
+                  "German licensing page lacks the honest German "
+                  "checkout-not-open fallback")
+            check(_gen.COMMERCIAL_EMAIL in de_lic_txt,
+                  "German checkout fallback does not give the contact address")
+            check('class="buy"' not in de_lic_raw,
+                  "German licensing page renders a buy button while "
+                  "gen_site.CHECKOUT_URL is empty (invented checkout link)")
+
     # ---- (h3) NO ORPHAN HREFLANG ------------------------------------------
     # A page with no counterpart in the other language must carry NO hreflang
     # at all (an hreflang set that does not round-trip is worse than none).
-    # The German tree holds only {landing, walkthrough, validate}; licensing,
+    # The German tree holds {landing, walkthrough, validate, licensing};
     # compare, the rule hub and every per-rule page are English-only. Walk the
     # WHOLE generated tree so a future page cannot quietly acquire one.
     paired_pages = set()
     for pth in (landing_path, de_path, walkthrough_path, de_walkthrough_path,
-                validate_path, de_validate_path):
+                validate_path, de_validate_path,
+                licensing_path, de_licensing_path):
         paired_pages.add(os.path.realpath(pth))
     with_alts = set()
     for droot, _dirs, fnames in os.walk(WWW_DIR):

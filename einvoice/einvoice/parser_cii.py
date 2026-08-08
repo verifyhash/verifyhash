@@ -63,6 +63,9 @@ from ._xmlsec import _safe_parse
 from . import parser
 from .parser import (ItemTaxCategory, PayeeParty, Period, TaxRepresentative,
                      TaxSubtotal, TaxTotal, AllowanceCharge)
+# Reuse the UBL parser's position helper verbatim rather than reimplementing it,
+# so both syntaxes read the line off the same attribute in the same way.
+from .parser import _sourceline
 
 # ---------------------------------------------------------------------------
 # Namespaces (confirmed against corpus/cen-en16931/cii/examples/CII_example1.xml)
@@ -472,7 +475,13 @@ def build_model(root):
     #   BR-CL-05 context = ram:TaxCurrencyCode (BT-6).
     #   BR-CL-13 context = ram:ClassCode[@listID].
     #   BR-CL-14 context = ram:CountryID.
-    inv.tax_currency_code = _norm_space(_text(root.find(".//ram:TaxCurrencyCode", NS)))
+    # Keep the concrete BT-6 element (not just its text) so a present-but-
+    # invalid value can be attributed to its source position, exactly as
+    # einvoice.parser does for the UBL cbc:TaxCurrencyCode. Absent element ->
+    # _text and _sourceline both yield None and BR-CL-05 does not fire.
+    _taxcur_el = root.find(".//ram:TaxCurrencyCode", NS)
+    inv.tax_currency_code = _norm_space(_text(_taxcur_el))
+    inv.tax_currency_code_line = _sourceline(_taxcur_el)
     inv.amount_currency_ids = [
         _norm_space(el.get("currencyID")) or ""
         for el in root.findall(".//ram:TaxTotalAmount", NS)
@@ -928,7 +937,11 @@ def build_model(root):
     doc = root.find("rsm:ExchangedDocument", NS)
     if doc is not None:
         inv.id = _text(doc.find("ram:ID", NS))                       # BT-1
-        inv.invoice_type_code = _text(doc.find("ram:TypeCode", NS))  # BT-3
+        # BT-3: bind the element once, then read BOTH its text and its line
+        # (same element, no second traversal) so BR-CL-01 can point at it.
+        _type_el = doc.find("ram:TypeCode", NS)
+        inv.invoice_type_code = _text(_type_el)                      # BT-3
+        inv.invoice_type_code_line = _sourceline(_type_el)
         # BT-2: the date lives in udt:DateTimeString under ram:IssueDateTime.
         inv.issue_date = _text(
             doc.find("ram:IssueDateTime/udt:DateTimeString", NS))
@@ -983,8 +996,11 @@ def build_model(root):
         # VAT breakdown + document allowances/charges + payment means.
         settlement = txn.find("ram:ApplicableHeaderTradeSettlement", NS)
         if settlement is not None:
-            inv.document_currency_code = _text(
-                settlement.find("ram:InvoiceCurrencyCode", NS))       # BT-5
+            # BT-5: as for BT-3 above — one lookup, text plus source position,
+            # so BR-CL-04 on a CII document names a line like the UBL one does.
+            _cur_el = settlement.find("ram:InvoiceCurrencyCode", NS)
+            inv.document_currency_code = _text(_cur_el)               # BT-5
+            inv.document_currency_code_line = _sourceline(_cur_el)
 
             summation = settlement.find(
                 "ram:SpecifiedTradeSettlementHeaderMonetarySummation", NS)

@@ -30,7 +30,7 @@
     "config.py": "28e4c3d929041a0b47193980f094970d5693c6142f7166a7c1fb433d2565cd3a",
     "coverage.py": "79bedf027329de4d4dfb75d94bd92a95e19807c08bcd507d0cc6a65ef737fd67",
     "parser.py": "9f11136984c67986285cfc46924a1faaa3e813f12b14829200187744fdfb7a19",
-    "parser_cii.py": "faa31374263409ade5fc576bcf6f4a22ef1da7ac952b2ef3009cdd7bf099a12a",
+    "parser_cii.py": "eacb330bb42efdc31cae5807427d0dad819e52e5e8c8a0d497b115d524cde7fc",
     "pdf_container.py": "3ba9944ef13de861f5307c09aaa1e1a59f9964a927f9c0ca805eb8e1523a8a07",
     "receipt.py": "651b589100f1e908fdcfed4dcefba54d35dc07d258b204f48f595c50c00a8ee4",
     "remediation.py": "76df030cf0b43e4b192f4c3545349f9653327e5790fc4a35c67324e9f64c2e1b",

@@ -10,6 +10,13 @@ Task T-VHLOC.4 (`insertion_point_line`): the OTHER half of the findings — the
 absences, which by construction have no offending element — get an honest
 anchor instead, declared and bounded by :data:`INSERTION_POINT_LINE` below.
 
+Task T-VHCII.2 (`source_line` on CII): both fields are syntax-agnostic by
+design, but only the UBL parser ever stamped the BT-3/5/6 element lines, so a
+Factur-X / ZUGFeRD document named its offending element with no position at all.
+:class:`SourceLineOnCII` is the CII mirror of the first two classes and pins
+that parity, including that an error site is never rendered as an insertion
+point.
+
 Fast, stdlib-only, saxonche-free, offline. Fixtures are synthesized inline (no
 real company data) except the committed onboarding example the insertion-point
 cases read. Every expected line number is computed from the fixture text, never
@@ -174,6 +181,53 @@ INVALID_UBL = (
 )
 
 
+# The CII (UN/CEFACT Cross Industry Invoice — the Factur-X / ZUGFeRD shape)
+# MIRROR of INVALID_UBL: same defect, other syntax. BT-5 lives at
+# rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/
+# ram:InvoiceCurrencyCode instead of cbc:DocumentCurrencyCode, and is likewise
+# PRESENT but not ISO 4217 -> field-level BR-CL-04 with a concrete element whose
+# line must be reported. There are no ram:IncludedSupplyChainTradeLineItem
+# groups, so the absence rule BR-16 fires here too and must stay unpositioned.
+# T-VHCII.2: before this task the CII parser never stamped the BT-3/5/6 element
+# lines, so BR-CL-04 on a Factur-X document rendered with NO position at all
+# while the byte-equivalent UBL document rendered "at <file>:<line>".
+INVALID_CII = (
+    '<rsm:CrossIndustryInvoice\n'
+    '    xmlns:rsm="urn:un:unece:uncefact:data:standard:'
+    'CrossIndustryInvoice:100"\n'
+    '    xmlns:ram="urn:un:unece:uncefact:data:standard:'
+    'ReusableAggregateBusinessInformationEntity:100"\n'
+    '    xmlns:udt="urn:un:unece:uncefact:data:standard:'
+    'UnqualifiedDataType:100">\n'
+    '  <rsm:ExchangedDocumentContext>\n'
+    '    <ram:GuidelineSpecifiedDocumentContextParameter>\n'
+    '      <ram:ID>urn:cen.eu:en16931:2017</ram:ID>\n'
+    '    </ram:GuidelineSpecifiedDocumentContextParameter>\n'
+    '  </rsm:ExchangedDocumentContext>\n'
+    '  <rsm:ExchangedDocument>\n'
+    '    <ram:ID>INV-LOC-CII-1</ram:ID>\n'
+    '    <ram:TypeCode>380</ram:TypeCode>\n'
+    '    <ram:IssueDateTime>\n'
+    '      <udt:DateTimeString format="102">20260101</udt:DateTimeString>\n'
+    '    </ram:IssueDateTime>\n'
+    '  </rsm:ExchangedDocument>\n'
+    '  <rsm:SupplyChainTradeTransaction>\n'
+    '    <ram:ApplicableHeaderTradeAgreement/>\n'
+    '    <ram:ApplicableHeaderTradeDelivery/>\n'
+    '    <ram:ApplicableHeaderTradeSettlement>\n'
+    '      <ram:InvoiceCurrencyCode>ZZ</ram:InvoiceCurrencyCode>\n'
+    '    </ram:ApplicableHeaderTradeSettlement>\n'
+    '  </rsm:SupplyChainTradeTransaction>\n'
+    '</rsm:CrossIndustryInvoice>\n'
+)
+
+
+# A committed, fully VALID CII document. One test below copies it into its own
+# tempdir with BT-5 alone mutated, so the invalid-currency finding is the only
+# headline-worthy one and the rendered position can be asserted verbatim.
+CII_VALID_FIXTURE = os.path.join(HERE, "fixtures", "creditnote-valid_cii.xml")
+
+
 def _expected_line(xml_text, needle):
     """The 1-based line of the first line containing ``needle`` (expat's
     CurrentLineNumber for a start tag is the line the tag opens on)."""
@@ -249,6 +303,148 @@ class SourceLineOnHumanJson(unittest.TestCase):
         self.assertEqual(by_rule["BR-CL-04"].get("source_line"), expected,
                          by_rule["BR-CL-04"])
         self.assertNotIn("source_line", by_rule["BR-16"], by_rule["BR-16"])
+
+
+class SourceLineOnCII(unittest.TestCase):
+    """T-VHCII.2 — the CII (Factur-X / ZUGFeRD) mirror of the two classes above.
+
+    ``source_line`` is read off Invoice.{invoice_type_code,
+    document_currency_code, tax_currency_code}_line, which until this task only
+    the UBL parser ever assigned. A CII document therefore reported its
+    offending element with no position whatsoever. These cases pin the parity:
+    the same defect in the other syntax must answer "which line?" the same way.
+    """
+
+    def _write(self, tmp):
+        path = os.path.join(tmp, "invalid_cii.xml")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(INVALID_CII)
+        return path
+
+    def test_parser_stamps_the_code_element_lines(self):
+        # The root cause, measured directly: both code elements the value rules
+        # attribute to must carry a real 1-based line, not None.
+        from einvoice import parser_cii
+        with tempfile.TemporaryDirectory() as tmp:
+            inv = parser_cii.parse(self._write(tmp))
+        for attr, needle in (
+                ("invoice_type_code_line", "<ram:TypeCode>"),
+                ("document_currency_code_line", "<ram:InvoiceCurrencyCode>")):
+            got = getattr(inv, attr)
+            self.assertIsInstance(got, int, "%s must be an int: %r"
+                                  % (attr, got))
+            self.assertNotIsInstance(got, bool, attr)
+            self.assertEqual(got, _expected_line(INVALID_CII, needle), attr)
+
+    def test_absent_element_leaves_the_line_none(self):
+        # BT-6 (ram:TaxCurrencyCode) is not in the fixture. The UBL parser
+        # leaves the attribute None for an absent element; CII must not invent
+        # a position for something that is not there.
+        from einvoice import parser_cii
+        with tempfile.TemporaryDirectory() as tmp:
+            inv = parser_cii.parse(self._write(tmp))
+        self.assertNotIn("<ram:TaxCurrencyCode>", INVALID_CII)
+        self.assertIsNone(inv.tax_currency_code_line)
+
+    def test_field_level_violation_carries_correct_source_line(self):
+        expected = _expected_line(INVALID_CII, "<ram:InvoiceCurrencyCode>")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp)
+            report = build_report(path, profile="en16931")
+            doc = validate_file(path, profile="en16931").to_dict(source=path)
+        for surface, payload in (("report", report), ("validate --json", doc)):
+            by_rule = {v["rule"]: v for v in payload["violations"]}
+            self.assertIn("BR-CL-04", by_rule,
+                          "%s: expected the invalid-currency rule to fire on "
+                          "CII: %s" % (surface, list(by_rule)))
+            rec = by_rule["BR-CL-04"]
+            self.assertIn("source_line", rec,
+                          "%s: an attributable CII field-level violation must "
+                          "carry source_line: %s" % (surface, rec))
+            self.assertIsInstance(rec["source_line"], int, surface)
+            self.assertEqual(rec["source_line"], expected, surface)
+
+    def test_document_level_violation_has_no_source_line_on_cii(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = build_report(self._write(tmp), profile="en16931")
+        by_rule = {v["rule"]: v for v in report["violations"]}
+        self.assertIn("BR-16", by_rule, list(by_rule))
+        self.assertNotIn("source_line", by_rule["BR-16"], by_rule["BR-16"])
+
+    def test_error_site_is_never_labelled_an_insertion_point(self):
+        # ACCEPTANCE: the two position fields stay mutually exclusive on CII
+        # exactly as they are on UBL — across EVERY finding of the document,
+        # not just the one under test.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp)
+            payloads = [build_report(path, profile="en16931"),
+                        validate_file(path, profile="en16931")
+                        .to_dict(source=path)]
+        for payload in payloads:
+            for rec in payload["violations"]:
+                self.assertFalse(
+                    "source_line" in rec and INSERTION_POINT_LINE in rec,
+                    "a CII finding must never claim both an error site and an "
+                    "insertion point: %s" % rec)
+            rec = {v["rule"]: v for v in payload["violations"]}["BR-CL-04"]
+            self.assertNotIn(
+                INSERTION_POINT_LINE, rec,
+                "a CII finding with a proven offending element must not gain "
+                "an insertion point: %s" % rec)
+
+    def test_text_report_shows_the_position_on_the_bare_fixture(self):
+        # The minimal fixture violates many rules, so BR-CL-04 is not the
+        # headline here; assert on ITS line wherever the renderer puts it.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write(tmp)
+            proc = subprocess.run(
+                [sys.executable, "-m", "einvoice", "validate", "--profile",
+                 "en16931", path],
+                cwd=HERE, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        expected = _expected_line(INVALID_CII, "<ram:InvoiceCurrencyCode>")
+        hits = [ln for ln in proc.stdout.splitlines() if "BR-CL-04" in ln
+                and "explain" not in ln and "rules/" not in ln]
+        self.assertEqual(len(hits), 1, proc.stdout)
+        self.assertIn("%s:%d" % (path, expected), hits[0], proc.stdout)
+
+    def test_headline_names_the_line_on_a_real_facturx_document(self):
+        # ACCEPTANCE, from the outside and on a REAL 600-line Factur-X-shaped
+        # document rather than a toy: the one line a developer reads first must
+        # read "offending element: <ram path> at <file>:<line>", and must NOT
+        # hedge that position as an insertion point (nothing is missing — a
+        # value is wrong). The committed fixture is valid, so mutating only
+        # BT-5 leaves BR-CL-04 as the headline finding.
+        with open(CII_VALID_FIXTURE, "r", encoding="utf-8") as fh:
+            src = fh.read()
+        needle = "<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>"
+        self.assertIn(needle, src, CII_VALID_FIXTURE)
+        bad = src.replace(
+            needle, "<ram:InvoiceCurrencyCode>XXQ</ram:InvoiceCurrencyCode>", 1)
+        expected = _expected_line(bad, "<ram:InvoiceCurrencyCode>")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad-currency_cii.xml")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(bad)
+            proc = subprocess.run(
+                [sys.executable, "-m", "einvoice", "validate", path],
+                cwd=HERE, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            headline = [ln for ln in proc.stdout.splitlines()
+                        if "offending element:" in ln]
+            self.assertEqual(len(headline), 1, proc.stdout)
+            self.assertIn(
+                "offending element: rsm:SupplyChainTradeTransaction/"
+                "ram:ApplicableHeaderTradeSettlement/ram:InvoiceCurrencyCode "
+                "at %s:%d" % (path, expected), headline[0], proc.stdout)
+            self.assertNotIn("insertion point", headline[0].lower(),
+                             proc.stdout)
+
+    def test_enriched_cii_report_still_schema_validates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = build_report(self._write(tmp), profile="en16931")
+        errors = schema_errors(report, load_schema())
+        self.assertEqual(errors, [], "\n".join(errors))
 
 
 # ---------------------------------------------------------------------------

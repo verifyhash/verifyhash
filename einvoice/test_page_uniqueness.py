@@ -116,6 +116,7 @@ _FLOOR_EXEMPT = {
     "validate/index.html":        "in-browser validator — an application, not an article",
     "de/index.html":              "German landing — hand-written",
     "de/walkthrough/index.html":  "German walkthrough — hand-written tutorial",
+    "de/validate/index.html":     "German browser validator — an application, not an article",
 }
 
 # There is deliberately NO exemption list for the pairwise ceiling. Adding one

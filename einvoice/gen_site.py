@@ -171,6 +171,13 @@ DE_DIR = os.path.join(SITE_DIR, "de")
 # adoption prose — never a machine translation of the English page. The two
 # walkthroughs carry hreflang alternates in BOTH directions.
 DE_WALKTHROUGH_DIR = os.path.join(DE_DIR, "walkthrough")
+# The German edition of the in-browser validator (T-VHDEV.1) at
+# www/de/validate/index.html. It is ONE FILE: the engine bundle stays at
+# www/validate/engine/ and the rule pages stay at www/rules/, and the
+# German page reaches both through ../../ (see _VALIDATE_JS_STRINGS).
+# Copying either tree under www/de/ is forbidden — test_site.py asserts
+# www/de/validate/ holds exactly index.html.
+DE_VALIDATE_DIR = os.path.join(DE_DIR, "validate")
 
 # ---------------------------------------------------------------------------
 # In-browser validator ENGINE BUNDLE (T-VHWEB.1) — www/validate/engine/.
@@ -714,6 +721,11 @@ def _url_de():
 def _url_de_walkthrough():
     """Absolute URL of the German-language worked walkthrough."""
     return BASE_URL + "/de/walkthrough/"
+
+
+def _url_de_validate():
+    """Absolute URL of the German edition of the browser validator."""
+    return BASE_URL + "/de/validate/"
 
 
 def _url_sitemap():
@@ -3623,7 +3635,7 @@ def render_de():
     # ---- Weiterfuehrend ----------------------------------------------------
     w("<h2>Weiterf&uuml;hrend</h2>")
     w('<ul class="rules">')
-    w('<li><a href="../validate/index.html">Im Browser validieren</a> '
+    w('<li><a href="validate/index.html">Im Browser validieren</a> '
       "&mdash; dieselbe Engine l&auml;uft per WebAssembly (Pyodide) direkt "
       "im Browser: Rechnung ausw&auml;hlen, Befunde lesen, nichts "
       "installieren. "
@@ -4636,8 +4648,8 @@ _VALIDATE_JS = r"""
       s.crossOrigin = "anonymous";
       s.onload = function () { resolve(); };
       s.onerror = function () {
-        reject(new Error("could not fetch the Pyodide runtime from the CDN " +
-                         "(offline, blocked, or an integrity mismatch)"));
+        reject(new Error(@@S_CDN_FAIL_1@@ +
+                         @@S_CDN_FAIL_2@@));
       };
       s.src = PYODIDE_JS_URL;
       document.head.appendChild(s);
@@ -4645,9 +4657,9 @@ _VALIDATE_JS = r"""
   }
 
   async function mountEngine() {
-    var resp = await fetch("engine/manifest.json");
+    var resp = await fetch(@@ENGINE_MANIFEST_URL@@);
     if (!resp.ok) {
-      throw new Error("engine/manifest.json failed to load (HTTP " +
+      throw new Error(@@S_MANIFEST_FAIL@@ +
                       resp.status + ")");
     }
     var manifest = await resp.json();
@@ -4661,11 +4673,11 @@ _VALIDATE_JS = r"""
     pyodide.FS.mkdirTree("/engine/einvoice");
     for (var k = 0; k < files.length; k++) {
       var fn = files[k];
-      setStatus("Mounting engine file " + (k + 1) + " / " + files.length +
-                " (" + fn + ")…");
-      var r = await fetch("engine/" + fn);
+      setStatus(@@S_MOUNT_FILE_1@@ + (k + 1) + @@S_MOUNT_FILE_2@@ + files.length +
+                @@S_MOUNT_FILE_3@@ + fn + @@S_MOUNT_FILE_4@@);
+      var r = await fetch(@@ENGINE_BASE@@ + fn);
       if (!r.ok) {
-        throw new Error("engine/" + fn + " failed to load (HTTP " +
+        throw new Error(@@S_ENGINE_LABEL@@ + fn + @@S_LOAD_FAIL@@ +
                         r.status + ")");
       }
       var buf = await r.arrayBuffer();
@@ -4676,8 +4688,8 @@ _VALIDATE_JS = r"""
           manifest.sha256[fn]) {
         var digest = await window.crypto.subtle.digest("SHA-256", buf);
         if (bufToHex(digest) !== manifest.sha256[fn]) {
-          throw new Error("engine/" + fn +
-                          " does not match its manifest sha256 pin");
+          throw new Error(@@S_ENGINE_LABEL@@ + fn +
+                          @@S_SHA_MISMATCH@@);
         }
       }
       pyodide.FS.writeFile("/engine/einvoice/" + fn, new Uint8Array(buf));
@@ -4724,25 +4736,25 @@ _VALIDATE_JS = r"""
     loadBtn.disabled = true;
     fallbackEl.hidden = true;
     try {
-      setStatus("Fetching the Pyodide runtime from jsDelivr " +
-                "(exact pinned version, integrity-checked)…");
+      setStatus(@@S_ST_FETCH_1@@ +
+                @@S_ST_FETCH_2@@);
       await injectPyodideScript();
-      setStatus("Starting the Python runtime (WebAssembly)… this is " +
-                "the slow part on a first visit.");
+      setStatus(@@S_ST_START_1@@ +
+                @@S_ST_START_2@@);
       pyodide = await loadPyodide({ indexURL: PYODIDE_INDEX_URL });
-      setStatus("Mounting the engine modules…");
+      setStatus(@@S_ST_MOUNT@@);
       await mountEngine();
       loadBtn.hidden = true;
       pickerEl.hidden = false;
       fileInput.disabled = false;
-      setStatus("Validator ready (engine " + engineVersion + ", running " +
-                "locally in your browser). Drop an invoice below — it " +
-                "will not be uploaded anywhere.", "ok");
+      setStatus(@@S_READY_1@@ + engineVersion + @@S_READY_2@@ +
+                @@S_READY_3@@ +
+                @@S_READY_4@@, "ok");
     } catch (e) {
-      fail("The validator could not load: " + (e && e.message ? e.message :
-           String(e)) + " Your invoice was NOT read or sent anywhere. You " +
-           "can run the identical engine locally instead — see the " +
-           "command below.");
+      fail(@@S_FAIL_1@@ + (e && e.message ? e.message :
+           String(e)) + @@S_FAIL_2@@ +
+           @@S_FAIL_3@@ +
+           @@S_FAIL_4@@);
     }
   }
 
@@ -4803,12 +4815,12 @@ _VALIDATE_JS = r"""
     var el = document.createElement("div");
     el.className = "pos";
     if (usableLine(v.source_line)) {
-      el.textContent = "at line " + v.source_line;
+      el.textContent = @@S_AT_LINE@@ + v.source_line;
       return el;
     }
     if (usableLine(v.insertion_point_line)) {
       el.className = "pos ins";
-      el.textContent = "(insertion point line " + v.insertion_point_line +
+      el.textContent = @@S_INS_LINE@@ + v.insertion_point_line +
                        ")";
       return el;
     }
@@ -4854,7 +4866,7 @@ _VALIDATE_JS = r"""
     function showDoc(doc) {
       a.href = doc.url;
       a.download = doc.name;
-      a.textContent = "Download this report (" + a.download + ")";
+      a.textContent = @@S_DOWNLOAD@@ + a.download + ")";
     }
     // English is the default and stays the default: docs[0] is always the
     // one-argument build_html(_rep) projection.
@@ -4863,8 +4875,9 @@ _VALIDATE_JS = r"""
       var lbl = document.createElement("label");
       lbl.htmlFor = "report-lang";
       // Names the REPORT, not the page: this control translates the
-      // downloaded document only. The page around it stays English.
-      lbl.textContent = "Language of the downloaded report: ";
+      // downloaded document only; it never changes the language of the
+      // page around it (in either language edition of this page).
+      lbl.textContent = @@S_REPORT_LANG_LABEL@@;
       var sel = document.createElement("select");
       sel.id = "report-lang";
       for (var i = 0; i < docs.length; i++) {
@@ -4885,8 +4898,8 @@ _VALIDATE_JS = r"""
     }
     p.appendChild(a);
     p.appendChild(document.createTextNode(
-      " — one self-contained HTML file, generated here in your browser. " +
-      "Your invoice is not uploaded."));
+      @@S_DL_NOTE_1@@ +
+      @@S_DL_NOTE_2@@));
     return p;
   }
 
@@ -4900,7 +4913,7 @@ _VALIDATE_JS = r"""
     code.textContent = ruleId;
     if (RULE_SET[ruleId]) {
       var a = document.createElement("a");
-      a.href = "../rules/" + encodeURIComponent(ruleId) + "/";
+      a.href = @@RULES_BASE@@ + encodeURIComponent(ruleId) + "/";
       a.appendChild(code);
       td.appendChild(a);
     } else {
@@ -4924,22 +4937,22 @@ _VALIDATE_JS = r"""
     // not-well-formed early return below.
     revokeReportUrl();
     var h = document.createElement("h2");
-    h.textContent = "Findings for " + displayName;
+    h.textContent = @@S_FINDINGS_FOR@@ + displayName;
     resultEl.appendChild(h);
 
     var summary = document.createElement("p");
     summary.className = "verdict " + (report.valid ? "pass" : "failv");
     if (report.error) {
-      summary.textContent = "Not validated (" + report.error + "): " +
+      summary.textContent = @@S_NOT_VALIDATED_1@@ + report.error + @@S_NOT_VALIDATED_2@@ +
         (report.message || "");
       resultEl.appendChild(summary);
       return;
     }
     summary.textContent = (report.valid
-      ? "PASS — no fatal rule fired. "
-      : "FAIL — at least one fatal rule fired. ") +
-      report.violation_count + " finding(s): " + report.fatal_count +
-      " fatal, " + report.warning_count + " warning, profile " +
+      ? @@S_VERDICT_PASS@@
+      : @@S_VERDICT_FAIL@@) +
+      report.violation_count + @@S_N_FINDINGS@@ + report.fatal_count +
+      @@S_N_FATAL@@ + report.warning_count + @@S_N_WARNING@@ +
       report.profile + ".";
     resultEl.appendChild(summary);
 
@@ -4957,7 +4970,7 @@ _VALIDATE_JS = r"""
     table.className = "cmp";
     var thead = document.createElement("thead");
     var hr = document.createElement("tr");
-    ["Severity", "Rule", "Message"].forEach(function (label) {
+    [@@S_TH_SEVERITY@@, @@S_TH_RULE@@, @@S_TH_MESSAGE@@].forEach(function (label) {
       var th = document.createElement("th");
       th.scope = "col";
       th.textContent = label;
@@ -4987,7 +5000,7 @@ _VALIDATE_JS = r"""
         var fix = document.createElement("p");
         fix.className = "assert";
         var lbl = document.createElement("strong");
-        lbl.textContent = "Fix: ";
+        lbl.textContent = @@S_FIX_LABEL@@;
         fix.appendChild(lbl);
         fix.appendChild(document.createTextNode(hint));
         msg.appendChild(fix);
@@ -5002,7 +5015,7 @@ _VALIDATE_JS = r"""
 
   async function validateFile(file) {
     if (!validateFn || !file) { return; }
-    setStatus("Validating " + file.name + " locally…");
+    setStatus(@@S_VALIDATING_1@@ + file.name + @@S_VALIDATING_2@@);
     try {
       var buf = await file.arrayBuffer();
       var safe = (file.name || "invoice").replace(/[^A-Za-z0-9._-]/g, "_");
@@ -5019,9 +5032,9 @@ _VALIDATE_JS = r"""
       var payload = JSON.parse(validateFn(safe, profileSel.value));
       renderReport(payload.report, file.name || safe, payload.html,
                    payload.html_de, safe);
-      setStatus("Done — validated locally; nothing was uploaded.", "ok");
+      setStatus(@@S_DONE@@, "ok");
     } catch (e) {
-      setStatus("Validation errored: " + (e && e.message ? e.message :
+      setStatus(@@S_ERRORED@@ + (e && e.message ? e.message :
                 String(e)), "err");
     }
   }
@@ -5052,34 +5065,523 @@ _VALIDATE_JS = r"""
 """.strip()
 
 
-def render_validate(catalog):
-    """The in-browser validator page (``www/validate/index.html``) — pure.
+# ---------------------------------------------------------------------------
+# LANGUAGE STRING TABLES for the in-browser validator (T-VHDEV.1).
+#
+# The validator page ships in TWO language editions from ONE renderer:
+#   www/validate/index.html        (lang="en")
+#   www/de/validate/index.html     (lang="de")
+# and they share EVERYTHING that is not words: the same _VALIDATE_JS blob, the
+# SINGLE engine bundle under www/validate/engine/, and the SINGLE per-rule page
+# tree under www/rules/. Nothing is duplicated on disk — the German edition
+# reaches both through the relative bases below, which is the only reason a
+# second copy is not needed.
+#
+# _VALIDATE_JS_STRINGS holds every user-visible literal that used to sit inside
+# the script blob, plus the three path bases the blob resolves against. Each key
+# is substituted for its ``@@KEY@@`` placeholder as a JSON-encoded *string
+# literal*, so the emitted JavaScript is byte-for-byte what a hand-written
+# literal would have been. The English column is therefore, deliberately, the
+# exact wording that shipped before this table existed: this is a translation
+# task, not a rewrite of the English surface.
+#
+# Interpolated messages are split into fragments (…_1, …_2, …) at the points
+# where the script concatenates a runtime value. German word order is preserved
+# by choosing where each fragment ends, e.g.
+#   "Engine-Datei " + 3 + " / " + 24 + " wird eingebunden (" + "report.py" + ")…"
+_VALIDATE_JS_STRINGS = {
+    "en": {
+        # Path bases. English page: engine/ and ../rules/ are siblings.
+        "ENGINE_BASE": "engine/",
+        "ENGINE_MANIFEST_URL": "engine/manifest.json",
+        "RULES_BASE": "../rules/",
+        # Display label for the bundle directory inside error messages. Kept
+        # short and identical in both editions: it names the bundle the way the
+        # reader sees it in the docs, not the relative URL the fetch used.
+        "S_ENGINE_LABEL": "engine/",
+        "S_CDN_FAIL_1": "could not fetch the Pyodide runtime from the CDN ",
+        "S_CDN_FAIL_2": "(offline, blocked, or an integrity mismatch)",
+        "S_MANIFEST_FAIL": "engine/manifest.json failed to load (HTTP ",
+        "S_MOUNT_FILE_1": "Mounting engine file ",
+        "S_MOUNT_FILE_2": " / ",
+        "S_MOUNT_FILE_3": " (",
+        "S_MOUNT_FILE_4": ")…",
+        "S_LOAD_FAIL": " failed to load (HTTP ",
+        "S_SHA_MISMATCH": " does not match its manifest sha256 pin",
+        "S_ST_FETCH_1": "Fetching the Pyodide runtime from jsDelivr ",
+        "S_ST_FETCH_2": "(exact pinned version, integrity-checked)…",
+        "S_ST_START_1": "Starting the Python runtime (WebAssembly)… this is ",
+        "S_ST_START_2": "the slow part on a first visit.",
+        "S_ST_MOUNT": "Mounting the engine modules…",
+        "S_READY_1": "Validator ready (engine ",
+        "S_READY_2": ", running ",
+        "S_READY_3": "locally in your browser). Drop an invoice below — it ",
+        "S_READY_4": "will not be uploaded anywhere.",
+        "S_FAIL_1": "The validator could not load: ",
+        "S_FAIL_2": " Your invoice was NOT read or sent anywhere. You ",
+        "S_FAIL_3": "can run the identical engine locally instead — see the ",
+        "S_FAIL_4": "command below.",
+        "S_AT_LINE": "at line ",
+        "S_INS_LINE": "(insertion point line ",
+        "S_DOWNLOAD": "Download this report (",
+        "S_REPORT_LANG_LABEL": "Language of the downloaded report: ",
+        "S_DL_NOTE_1": (" — one self-contained HTML file, generated here "
+                        "in your browser. "),
+        "S_DL_NOTE_2": "Your invoice is not uploaded.",
+        "S_FINDINGS_FOR": "Findings for ",
+        "S_NOT_VALIDATED_1": "Not validated (",
+        "S_NOT_VALIDATED_2": "): ",
+        "S_VERDICT_PASS": "PASS — no fatal rule fired. ",
+        "S_VERDICT_FAIL": "FAIL — at least one fatal rule fired. ",
+        "S_N_FINDINGS": " finding(s): ",
+        "S_N_FATAL": " fatal, ",
+        "S_N_WARNING": " warning, profile ",
+        "S_TH_SEVERITY": "Severity",
+        "S_TH_RULE": "Rule",
+        "S_TH_MESSAGE": "Message",
+        "S_FIX_LABEL": "Fix: ",
+        "S_VALIDATING_1": "Validating ",
+        "S_VALIDATING_2": " locally…",
+        "S_DONE": "Done — validated locally; nothing was uploaded.",
+        "S_ERRORED": "Validation errored: ",
+    },
+    "de": {
+        # German page lives one level deeper (www/de/validate/), so it reaches
+        # the ONE engine bundle and the ONE rule-page tree by walking back up.
+        # No second copy of either exists, or may ever exist, on disk.
+        "ENGINE_BASE": "../../validate/engine/",
+        "ENGINE_MANIFEST_URL": "../../validate/engine/manifest.json",
+        "RULES_BASE": "../../rules/",
+        "S_ENGINE_LABEL": "engine/",
+        "S_CDN_FAIL_1": ("Die Pyodide-Laufzeitumgebung konnte nicht vom CDN "
+                         "geladen werden "),
+        "S_CDN_FAIL_2": ("(offline, blockiert oder Integritätsprüfung "
+                         "fehlgeschlagen)"),
+        "S_MANIFEST_FAIL": ("engine/manifest.json konnte nicht geladen werden "
+                            "(HTTP "),
+        "S_MOUNT_FILE_1": "Engine-Datei ",
+        "S_MOUNT_FILE_2": " / ",
+        "S_MOUNT_FILE_3": " wird eingebunden (",
+        "S_MOUNT_FILE_4": ")…",
+        "S_LOAD_FAIL": " konnte nicht geladen werden (HTTP ",
+        "S_SHA_MISMATCH": (" stimmt nicht mit dem sha256-Pin im Manifest "
+                           "überein"),
+        "S_ST_FETCH_1": ("Die Pyodide-Laufzeitumgebung wird von jsDelivr "
+                         "geladen "),
+        "S_ST_FETCH_2": ("(exakt gepinnte Version, Integrität geprüft)"
+                         "…"),
+        "S_ST_START_1": ("Die Python-Laufzeit (WebAssembly) startet… das "
+                         "ist "),
+        "S_ST_START_2": "beim ersten Besuch der langsame Teil.",
+        "S_ST_MOUNT": "Die Engine-Module werden eingebunden…",
+        "S_READY_1": "Validator bereit (Engine ",
+        "S_READY_2": ", läuft ",
+        "S_READY_3": ("lokal in Ihrem Browser). Legen Sie unten eine Rechnung "
+                      "ab — sie "),
+        "S_READY_4": "wird nirgendwohin hochgeladen.",
+        "S_FAIL_1": "Der Validator konnte nicht geladen werden: ",
+        "S_FAIL_2": (" Ihre Rechnung wurde NICHT gelesen und nirgendwohin "
+                     "gesendet. Sie "),
+        "S_FAIL_3": ("können dieselbe Engine stattdessen lokal ausführen "
+                     "— siehe den "),
+        "S_FAIL_4": "Befehl unten.",
+        "S_AT_LINE": "in Zeile ",
+        "S_INS_LINE": "(Einfügepunkt Zeile ",
+        "S_DOWNLOAD": "Diesen Bericht herunterladen (",
+        "S_REPORT_LANG_LABEL": "Sprache des heruntergeladenen Berichts: ",
+        "S_DL_NOTE_1": (" — eine einzige, in sich geschlossene HTML-Datei, "
+                        "hier in Ihrem Browser erzeugt. "),
+        "S_DL_NOTE_2": "Ihre Rechnung wird nicht hochgeladen.",
+        "S_FINDINGS_FOR": "Befunde für ",
+        "S_NOT_VALIDATED_1": "Nicht validiert (",
+        "S_NOT_VALIDATED_2": "): ",
+        "S_VERDICT_PASS": "BESTANDEN — keine fatale Regel ausgelöst. ",
+        "S_VERDICT_FAIL": ("DURCHGEFALLEN — mindestens eine fatale Regel "
+                           "ausgelöst. "),
+        "S_N_FINDINGS": " Befund(e): ",
+        "S_N_FATAL": " fatal, ",
+        "S_N_WARNING": " Warnung, Profil ",
+        "S_TH_SEVERITY": "Schweregrad",
+        "S_TH_RULE": "Regel",
+        "S_TH_MESSAGE": "Meldung",
+        "S_FIX_LABEL": "Behebung: ",
+        "S_VALIDATING_1": "Validierung von ",
+        "S_VALIDATING_2": " läuft lokal…",
+        "S_DONE": "Fertig — lokal validiert; nichts wurde hochgeladen.",
+        "S_ERRORED": "Validierung fehlgeschlagen: ",
+    },
+}
+
+
+# The page chrome around the script blob, per language. Same discipline as
+# above: the English column is the wording that already shipped, character for
+# character, and the German column is a TRANSLATION of it — never a new or a
+# stronger claim. Both editions keep the honest "the first start can take about
+# a minute" warning and phrase "the invoice is never uploaded" with identical
+# force, because the request log supports exactly that and nothing more.
+#
+# Relative hrefs differ between the two editions only because the German page
+# sits one directory deeper: it links to the German landing (../index.html) and
+# the German walkthrough (../walkthrough/index.html), and reaches the
+# English-only rule index, comparison and licensing pages through ../../ — each
+# of those three links says, in the German prose, that the target is English.
+_VALIDATE_TEXT = {
+    "en": {
+        "url": _url_validate,
+        "title": ("Validate an XRechnung / ZUGFeRD invoice in your browser — "
+                  "no install, no upload — einvoice"),
+        "description": ("Drag an XRechnung XML (UBL or UN/CEFACT CII) or a "
+                        "ZUGFeRD/Factur-X PDF onto "
+                        "this page and the real %d-rule EN 16931 engine grades it "
+                        "in your browser via Pyodide (WebAssembly). Nothing is "
+                        "installed and the invoice is never uploaded — validation "
+                        "runs locally after a one-time ~%d MB runtime download."),
+        "ld_name": "einvoice in-browser XRechnung / EN 16931 validator",
+        "ld_os": ("Any browser with WebAssembly; the invoice is "
+                  "processed locally and never uploaded"),
+        "crumb": ('<p class="crumb"><a href="../index.html">einvoice</a> / '
+                  "Browser validator</p>"),
+        "h1": "<h1>Validate an invoice in your browser</h1>",
+        "lead": ('<p class="lead">Drop an <strong>XRechnung</strong> XML &mdash; UBL or '
+                 "UN/CEFACT&nbsp;CII, both official syntaxes &mdash; or a "
+                 "<strong>ZUGFeRD&nbsp;/&nbsp;Factur-X</strong> PDF here and the same "
+                 '<strong><span data-claim="rule-count">%d</span>-rule</strong> '
+                 "EN&nbsp;16931 engine that powers the CLI grades it — no account, no "
+                 "install. The engine runs <em>inside your browser</em> (CPython on "
+                 "WebAssembly via Pyodide), so the invoice itself is never uploaded: "
+                 "after the one-time runtime download, validation makes no network "
+                 "request that carries your file.</p>"),
+        "h2_step1": "<h2>Step 1 — load the validator</h2>",
+        "step1_para": ("<p>Nothing is fetched until you click. The button downloads the "
+                       "pinned Pyodide runtime from the jsDelivr CDN (exact version "
+                       "<code>%s</code>, subresource-integrity checked) plus the engine "
+                       "modules from this site — about %d&nbsp;MB uncompressed, less on the "
+                       "wire. On a slow connection the first start can take a minute; "
+                       "afterwards your browser cache makes it quick.</p>"),
+        "load_btn": ('<p><button id="load-btn" type="button" class="load">'
+                     "Load validator (~%d&nbsp;MB)</button></p>"),
+        "fallback_para": ("<p>No browser run today? The identical engine is a pip install away "
+                          "(Python&nbsp;3.10+, zero dependencies):</p>"),
+        "h2_step2": "<h2>Step 2 — pick an invoice</h2>",
+        "dropzone": ('<label class="dropzone" id="dropzone" for="file-input">'
+                     "Drag &amp; drop an invoice here, or click to choose a file "
+                     "(<code>.xml</code> XRechnung in UBL <em>or</em> CII, or a "
+                     "ZUGFeRD/Factur-X <code>.pdf</code>)</label>"),
+        "picker_controls": ('<p><input type="file" id="file-input" '
+                            'accept=".xml,.pdf,application/xml,text/xml,application/pdf" disabled> '
+                            '<label for="profile">Profile:</label> '
+                            '<select id="profile">'
+                            '<option value="xrechnung" selected>xrechnung (EN 16931 + German '
+                            "CIUS)</option>"
+                            '<option value="en16931">en16931 (core only)</option>'
+                            "</select></p>"),
+        "h2_limits": "<h2>What you get, and honest limits</h2>",
+        "limits_p1": ("<p>The output is the engine&rsquo;s own conformance report: a "
+                      "pass/fail verdict (fail means a <em>fatal</em> rule fired), the fatal "
+                      "and warning counts, and one row per finding with its severity, rule "
+                      "id and message. Where the bundled remediation catalog has an entry "
+                      "for the rule, the row also carries that entry&rsquo;s plain-language "
+                      "title and its one-line <em>Fix</em> hint &mdash; the same wording the "
+                      "CLI&rsquo;s <code>--json</code> report and the rule pages use, "
+                      "relayed verbatim, never rephrased in the browser. Every rule id that "
+                      "has a reference page links to it &mdash; the same pages under "
+                      "<a href=\"../rules/index.html\">the rule index</a>, with the official "
+                      "Schematron assert, the BT/BG terms and a concrete fix in English and "
+                      "German.</p>"),
+        "limits_p2": ("<p>Where the engine could place a finding in the file, the row also "
+                      "carries a line number &mdash; in one of two deliberately different "
+                      "shapes, because they mean different things. "
+                      "<code>at line 28</code> means the offending element <em>is</em> on "
+                      "line&nbsp;28. <code>(insertion point line 28)</code> means the "
+                      "opposite: nothing on line&nbsp;28 is wrong, that is simply where the "
+                      "<em>missing</em> element would go &mdash; the wording matches the "
+                      "CLI&rsquo;s text report exactly. Findings the engine cannot place "
+                      "honestly carry no line at all rather than a guessed one; the "
+                      "<code>0</code>-th line and a &ldquo;:1&rdquo; fallback are both "
+                      "worse than silence.</p>"),
+        "limits_p3": ("<p>Every result &mdash; pass or fail &mdash; also offers a "
+                      "<strong>Download this report</strong> link. That file is the same "
+                      "single self-contained HTML document <code>einvoice validate "
+                      "--format html</code> writes on the command line: no script, no "
+                      "external stylesheet, no web font, nothing to fetch, so it opens the "
+                      "same way in five years or behind a corporate proxy. It is built by "
+                      "the engine <em>in this tab</em> from the validation you just ran and "
+                      "handed to you as a local <code>blob:</code> file &mdash; your invoice "
+                      "is still not uploaded, and neither is the report. Forward it to "
+                      "whoever owns the Leitweg-ID, or attach it to the ERP ticket.</p>"),
+        "limits_p4": ("<p>Next to that link, a <strong>Language of the downloaded "
+                      "report</strong> selector switches that one file between English "
+                      "(the default) and German &mdash; both are built by the engine from "
+                      "the same single validation run, so switching re-validates nothing "
+                      "and uploads nothing. Stated exactly: the German file carries German "
+                      "rule titles and German <code>Behebung</code> fix hints on all "
+                      "297&nbsp;catalogued rules, plus the official KoSIT German "
+                      "<code>&lt;sch:assert&gt;</code> wording on the 50 rules that publish "
+                      "one; an EN&nbsp;16931 core rule with no official German keeps its "
+                      "English message, which the engine itself marks <code>[en]</code> and "
+                      "explains in a note rather than machine-translating. The page you are "
+                      "reading stays in English either way.</p>"),
+        "limits_p5": ("<p>Same limits as the CLI, stated plainly: no XSD structural "
+                      "validation; UBL <code>Invoice</code> and UBL 2.1 <code>CreditNote</code> "
+                      "are both validated through the same EN 16931 engine, and so is "
+                      "UN/CEFACT&nbsp;CII &mdash; both as a plain <code>.xml</code> file "
+                      "whose root element is <code>CrossIndustryInvoice</code> "
+                      "(XRechnung&rsquo;s second official syntax, and what ZUGFeRD and "
+                      "Factur-X carry) and as the XML embedded in a ZUGFeRD/Factur-X "
+                      "<code>.pdf</code>, which the page extracts for you before grading. "
+                      "Any other root element is still refused up front with the structural "
+                      "<code>S-ROOT</code> fatal rather than half-graded. Every "
+                      "fireable official <code>BR-CL-*</code> code-list check is now "
+                      "implemented in both syntaxes. A green result means &ldquo;no implemented fatal rule "
+                      "fired&rdquo;, not &ldquo;certified legally conformant&rdquo;. "
+                      "Browser-specific: the ~%d&nbsp;MB runtime is real — on a metered or "
+                      "very slow connection the terminal route below is the better tool. "
+                      "Encrypted or exotic PDF containers the zero-dependency extractor "
+                      "cannot open are reported honestly as "
+                      "<code>unsupported-container</code>, never silently passed.</p>"),
+        "h2_terminal": "<h2>Prefer the terminal?</h2>",
+        "terminal_p1": ("<p>The browser page and the package run the <em>same</em> engine "
+                        "modules — the copies under <code>engine/</code> are byte-identical "
+                        "to the released package, pinned by sha256 in a committed manifest. "
+                        "Locally that is:</p>"),
+        "terminal_p2": ("<p>Start with the <a href=\"../walkthrough/index.html\">5-minute "
+                        "worked walkthrough</a>, or read the honest "
+                        "<a href=\"../compare/index.html\">comparison with the official KoSIT "
+                        "validator and Mustangproject</a>.</p>"),
+        "footer": ("Free and open source (Apache-2.0); see "
+                   '<a href="../licensing/index.html">licensing</a>. '
+                   "Generated by <code>gen_site.py</code>. This page itself loads with no "
+                   "network requests; clicking &ldquo;Load validator&rdquo; downloads the "
+                   "pinned Pyodide runtime (<code>%s</code>, MPL-2.0, not vendored) from "
+                   "jsDelivr and the engine modules from this site — your invoice is "
+                   "never uploaded."),
+    },
+    "de": {
+        "url": _url_de_validate,
+        # <title> / <meta description> / JSON-LD are TEXT nodes and attribute
+        # values that go through _h(), so they carry literal Unicode here —
+        # never HTML entities, which _h() would escape into visible mojibake.
+        "title": ("XRechnung oder ZUGFeRD im Browser prüfen — ohne "
+                  "Installation, ohne Upload — einvoice"),
+        "description": ("Ziehen Sie eine XRechnung-XML (UBL oder UN/CEFACT CII) "
+                        "oder ein ZUGFeRD/Factur-X-PDF auf diese Seite: die "
+                        "echte EN-16931-Engine mit %d Regeln bewertet sie per "
+                        "Pyodide (WebAssembly) direkt in Ihrem Browser. Nichts "
+                        "wird installiert, und die Rechnung wird nie "
+                        "hochgeladen — die Prüfung läuft lokal, "
+                        "nach einem einmaligen Download der Laufzeitumgebung "
+                        "von rund %d MB."),
+        "ld_name": ("einvoice — XRechnung-/EN-16931-Prüfung im "
+                    "Browser"),
+        "ld_os": ("Jeder Browser mit WebAssembly; die Rechnung wird lokal "
+                  "verarbeitet und nie hochgeladen"),
+        "crumb": ('<p class="crumb"><a href="../index.html">einvoice</a> / '
+                  "Im Browser pr&uuml;fen</p>"),
+        "h1": "<h1>Rechnung im Browser pr&uuml;fen</h1>",
+        "lead": ('<p class="lead">Legen Sie hier eine '
+                 "<strong>XRechnung</strong>-XML ab &mdash; UBL oder "
+                 "UN/CEFACT&nbsp;CII, beide offiziellen Syntaxen &mdash; oder "
+                 "ein <strong>ZUGFeRD&nbsp;/&nbsp;Factur-X</strong>-PDF: "
+                 "dieselbe EN&nbsp;16931-Engine, die auch die Kommandozeile "
+                 "antreibt, bewertet sie mit ihren "
+                 '<strong><span data-claim="rule-count">%d</span>&nbsp;Regeln'
+                 "</strong> &mdash; ohne Konto, ohne Installation. Die Engine "
+                 "l&auml;uft "
+                 "<em>in Ihrem Browser</em> (CPython auf WebAssembly via "
+                 "Pyodide), die Rechnung selbst wird also nie hochgeladen: "
+                 "nach dem einmaligen Laden der Laufzeitumgebung stellt die "
+                 "Pr&uuml;fung keine Netzwerkanfrage mehr, die Ihre Datei "
+                 "&uuml;bertr&auml;gt.</p>"),
+        "h2_step1": "<h2>Schritt 1 &mdash; Validator laden</h2>",
+        "step1_para": ("<p>Bis zu Ihrem Klick wird nichts geladen. Der Knopf "
+                       "holt die gepinnte Pyodide-Laufzeit vom jsDelivr-CDN "
+                       "(exakte Version <code>%s</code>, per Subresource "
+                       "Integrity gepr&uuml;ft) und die Engine-Module von "
+                       "dieser Website &mdash; rund %d&nbsp;MB unkomprimiert, "
+                       "weniger auf der Leitung. Bei langsamer Verbindung "
+                       "kann der erste Start etwa eine Minute dauern; danach "
+                       "macht der Browser-Cache es schnell.</p>"),
+        "load_btn": ('<p><button id="load-btn" type="button" class="load">'
+                     "Validator laden (~%d&nbsp;MB)</button></p>"),
+        "fallback_para": ("<p>Heute lieber nicht im Browser? Dieselbe Engine "
+                          "ist einen pip-Install entfernt "
+                          "(Python&nbsp;3.10+, keine Abh&auml;ngigkeiten):</p>"),
+        "h2_step2": "<h2>Schritt 2 &mdash; Rechnung ausw&auml;hlen</h2>",
+        "dropzone": ('<label class="dropzone" id="dropzone" for="file-input">'
+                     "Rechnung hierher ziehen &amp; ablegen oder klicken, um "
+                     "eine Datei zu w&auml;hlen (<code>.xml</code>-XRechnung "
+                     "in UBL <em>oder</em> CII, oder ein "
+                     "ZUGFeRD/Factur-X-<code>.pdf</code>)</label>"),
+        "picker_controls": ('<p><input type="file" id="file-input" '
+                            'accept=".xml,.pdf,application/xml,text/xml,application/pdf" disabled> '
+                            '<label for="profile">Profil:</label> '
+                            '<select id="profile">'
+                            '<option value="xrechnung" selected>xrechnung '
+                            "(EN 16931 + deutsche CIUS)</option>"
+                            '<option value="en16931">en16931 (nur Kern)</option>'
+                            "</select></p>"),
+        "h2_limits": "<h2>Was Sie bekommen &mdash; und die ehrlichen Grenzen</h2>",
+        "limits_p1": ("<p>Ausgegeben wird der Konformit&auml;tsbericht der "
+                      "Engine selbst: ein Urteil bestanden/durchgefallen "
+                      "(durchgefallen hei&szlig;t, dass eine <em>fatale</em> "
+                      "Regel ausgel&ouml;st hat), die Z&auml;hler f&uuml;r "
+                      "fatale Befunde und Warnungen sowie eine Zeile je Befund "
+                      "mit Schweregrad, Regel-ID und Meldung. Wo der "
+                      "mitgelieferte Korrekturkatalog einen Eintrag zur Regel "
+                      "hat, tr&auml;gt die Zeile zus&auml;tzlich dessen "
+                      "allgemeinverst&auml;ndlichen Titel und den einzeiligen "
+                      "<em>Behebung</em>-Hinweis &mdash; genau den Wortlaut, "
+                      "den auch der <code>--json</code>-Bericht der "
+                      "Kommandozeile und die Regelseiten verwenden, "
+                      "w&ouml;rtlich weitergereicht, im Browser nie "
+                      "umformuliert. Jede Regel-ID mit eigener Referenzseite "
+                      "wird verlinkt &mdash; auf dieselben Seiten unter "
+                      '<a href="../../rules/index.html">dem Regelverzeichnis'
+                      "</a> (englischsprachig), mit dem offiziellen "
+                      "Schematron-Assert, den BT-/BG-Begriffen und einer "
+                      "konkreten Korrektur auf Englisch und Deutsch.</p>"),
+        "limits_p2": ("<p>Wo die Engine einen Befund in der Datei verorten "
+                      "kann, tr&auml;gt die Zeile auch eine Zeilennummer "
+                      "&mdash; in einer von zwei bewusst verschiedenen "
+                      "Formen, weil sie Verschiedenes bedeuten. "
+                      "<code>in Zeile 28</code> hei&szlig;t: das beanstandete "
+                      "Element <em>steht</em> in Zeile&nbsp;28. "
+                      "<code>(Einf&uuml;gepunkt Zeile 28)</code> hei&szlig;t "
+                      "das Gegenteil: in Zeile&nbsp;28 ist nichts falsch, "
+                      "dort geh&ouml;rt lediglich das <em>fehlende</em> "
+                      "Element hin &mdash; die Unterscheidung entspricht "
+                      "genau dem Textbericht der Kommandozeile. Befunde, die "
+                      "die Engine nicht ehrlich verorten kann, tragen gar "
+                      "keine Zeilennummer statt einer geratenen; eine "
+                      "<code>0</code>-te Zeile und ein "
+                      "&bdquo;:1&ldquo;-Notbehelf sind beide schlechter als "
+                      "Schweigen.</p>"),
+        "limits_p3": ("<p>Jedes Ergebnis &mdash; bestanden wie durchgefallen "
+                      "&mdash; bietet zus&auml;tzlich den Link "
+                      "<strong>Diesen Bericht herunterladen</strong>. Diese "
+                      "Datei ist dasselbe einzelne, in sich geschlossene "
+                      "HTML-Dokument, das <code>einvoice validate --format "
+                      "html</code> auf der Kommandozeile schreibt: kein "
+                      "Skript, kein externes Stylesheet, keine Webschrift, "
+                      "nichts nachzuladen &mdash; sie &ouml;ffnet sich in "
+                      "f&uuml;nf Jahren genauso wie hinter einem "
+                      "Firmen-Proxy. Sie wird von der Engine <em>in diesem "
+                      "Tab</em> aus der soeben gelaufenen Pr&uuml;fung gebaut "
+                      "und Ihnen als lokale <code>blob:</code>-Datei "
+                      "&uuml;bergeben &mdash; Ihre Rechnung wird weiterhin "
+                      "nicht hochgeladen, der Bericht ebenso wenig. Leiten "
+                      "Sie ihn an die Stelle weiter, der die Leitweg-ID "
+                      "geh&ouml;rt, oder h&auml;ngen Sie ihn ans "
+                      "ERP-Ticket.</p>"),
+        "limits_p4": ("<p>Neben diesem Link schaltet das Auswahlfeld "
+                      "<strong>Sprache des heruntergeladenen Berichts</strong> "
+                      "genau diese eine Datei zwischen Englisch "
+                      "(Voreinstellung) und Deutsch um &mdash; beide baut die "
+                      "Engine aus derselben einen Pr&uuml;fung, das Umschalten "
+                      "validiert also nichts neu und l&auml;dt nichts hoch. "
+                      "Genau gesagt: die deutsche Datei tr&auml;gt deutsche "
+                      "Regeltitel und deutsche <code>Behebung</code>-Hinweise "
+                      "zu allen 297&nbsp;katalogisierten Regeln, dazu den "
+                      "offiziellen deutschen KoSIT-Wortlaut des "
+                      "<code>&lt;sch:assert&gt;</code> bei den 50&nbsp;Regeln, "
+                      "die einen ver&ouml;ffentlichen; eine "
+                      "EN&nbsp;16931-Kernregel ohne offizielles Deutsch "
+                      "beh&auml;lt ihre englische Meldung, was die Engine "
+                      "selbst mit <code>[en]</code> kennzeichnet und in einer "
+                      "Anmerkung erkl&auml;rt, statt maschinell zu "
+                      "&uuml;bersetzen. Voreingestellt ist das englische "
+                      "Dokument; w&auml;hlen Sie &bdquo;Deutsch&ldquo;, wenn "
+                      "Sie die deutsche Fassung brauchen. Die Seite, die Sie "
+                      "gerade lesen, bleibt in beiden F&auml;llen deutsch.</p>"),
+        "limits_p5": ("<p>Dieselben Grenzen wie auf der Kommandozeile, klar "
+                      "gesagt: keine strukturelle XSD-Validierung; UBL "
+                      "<code>Invoice</code> und UBL 2.1 "
+                      "<code>CreditNote</code> laufen beide durch dieselbe "
+                      "EN-16931-Engine, ebenso UN/CEFACT&nbsp;CII &mdash; "
+                      "sowohl als reine <code>.xml</code>-Datei mit dem "
+                      "Wurzelelement <code>CrossIndustryInvoice</code> (die "
+                      "zweite offizielle XRechnung-Syntax, und das, was "
+                      "ZUGFeRD und Factur-X transportieren) als auch als das "
+                      "in einem ZUGFeRD-/Factur-X-<code>.pdf</code> "
+                      "eingebettete XML, das die Seite vor der Bewertung "
+                      "f&uuml;r Sie extrahiert. Jedes andere Wurzelelement "
+                      "wird weiterhin vorab mit der strukturellen fatalen "
+                      "Regel <code>S-ROOT</code> abgelehnt statt halb "
+                      "bewertet. Jede ausl&ouml;sbare offizielle "
+                      "<code>BR-CL-*</code>-Codelistenpr&uuml;fung ist "
+                      "inzwischen in beiden Syntaxen implementiert. Ein "
+                      "gr&uuml;nes Ergebnis bedeutet &bdquo;keine "
+                      "implementierte fatale Regel hat ausgel&ouml;st&ldquo;, "
+                      "nicht &bdquo;rechtsverbindlich konform "
+                      "zertifiziert&ldquo;. Browser-spezifisch: die rund "
+                      "%d&nbsp;MB Laufzeitumgebung sind real &mdash; bei "
+                      "getaktetem oder sehr langsamem Netz ist der Weg "
+                      "&uuml;ber das Terminal weiter unten das bessere "
+                      "Werkzeug. Verschl&uuml;sselte oder exotische "
+                      "PDF-Container, die der abh&auml;ngigkeitsfreie "
+                      "Extraktor nicht &ouml;ffnen kann, werden ehrlich als "
+                      "<code>unsupported-container</code> gemeldet, nie "
+                      "stillschweigend durchgewunken.</p>"),
+        "h2_terminal": "<h2>Lieber im Terminal?</h2>",
+        "terminal_p1": ("<p>Browser-Seite und Paket f&uuml;hren <em>dieselben"
+                        "</em> Engine-Module aus &mdash; die Kopien unter "
+                        "<code>engine/</code> sind byte-identisch mit dem "
+                        "ver&ouml;ffentlichten Paket, per sha256 in einem "
+                        "mitversionierten Manifest gepinnt. Lokal ist das:</p>"),
+        "terminal_p2": ('<p>Fangen Sie mit dem <a href="../walkthrough/'
+                        'index.html">Praxisbeispiel in f&uuml;nf Minuten</a> '
+                        "an, oder lesen Sie den ehrlichen "
+                        '<a href="../../compare/index.html">Vergleich mit dem '
+                        "offiziellen KoSIT-Validator und Mustangproject</a> "
+                        "(englischsprachig).</p>"),
+        "footer": ("Freie Open-Source-Software (Apache-2.0); siehe "
+                   '<a href="../../licensing/index.html">Lizenzseite</a> '
+                   "(englischsprachig). Erzeugt von <code>gen_site.py</code>. "
+                   "Diese Seite selbst l&auml;dt ohne jede Netzwerkanfrage; "
+                   "ein Klick auf &bdquo;Validator laden&ldquo; l&auml;dt die "
+                   "gepinnte Pyodide-Laufzeit (<code>%s</code>, MPL-2.0, "
+                   "nicht mitgeliefert) von jsDelivr und die Engine-Module "
+                   "von dieser Website &mdash; Ihre Rechnung wird nie "
+                   "hochgeladen."),
+    },
+}
+
+
+def render_validate(catalog, lang="en"):
+    """The in-browser validator page, in ``lang`` — pure.
+
+    ``lang="en"`` renders ``www/validate/index.html`` and ``lang="de"``
+    renders ``www/de/validate/index.html``. ONE renderer, ONE script blob, ONE
+    engine bundle, ONE rule-page tree: the German edition differs only in the
+    string tables above (:data:`_VALIDATE_TEXT` for the page chrome,
+    :data:`_VALIDATE_JS_STRINGS` for the runtime messages and the three
+    relative path bases). Nothing under ``www/validate/engine/`` and nothing
+    under ``www/rules/`` is copied — the German page fetches the very same
+    bytes through ``../../``.
 
     See the block comment above for the protocol lines. Deterministic: the
     only inputs are module constants, the live rule-count registry (same
     data-claim discipline as :func:`render_compare`) and the sorted catalog
     id list (which rules get a hyperlink).
     """
+    if lang not in _VALIDATE_TEXT:
+        raise KeyError(
+            "no validator string table for lang=%r; add one to "
+            "_VALIDATE_TEXT and _VALIDATE_JS_STRINGS (and give it an "
+            "_OG_LOCALE entry) rather than falling back to English" % (lang,))
+    T = _VALIDATE_TEXT[lang]
     n_rules = len(_coverage.engine_fireable_ids())
-    title = ("Validate an XRechnung / ZUGFeRD invoice in your browser — "
-             "no install, no upload — einvoice")
-    description = ("Drag an XRechnung XML (UBL or UN/CEFACT CII) or a "
-                   "ZUGFeRD/Factur-X PDF onto "
-                   "this page and the real %d-rule EN 16931 engine grades it "
-                   "in your browser via Pyodide (WebAssembly). Nothing is "
-                   "installed and the invoice is never uploaded — validation "
-                   "runs locally after a one-time ~%d MB runtime download."
-                   % (n_rules, PYODIDE_APPROX_MB))
-    canonical = _url_validate()
+    title = T["title"]
+    description = T["description"] % (n_rules, PYODIDE_APPROX_MB)
+    canonical = T["url"]()
     ld = {
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        "name": "einvoice in-browser XRechnung / EN 16931 validator",
+        "name": T["ld_name"],
         "url": canonical,
         "description": description,
         "applicationCategory": "DeveloperApplication",
-        "operatingSystem": ("Any browser with WebAssembly; the invoice is "
-                            "processed locally and never uploaded"),
+        "operatingSystem": T["ld_os"],
         "isAccessibleForFree": True,
     }
     ld_json = json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")
@@ -5091,6 +5593,22 @@ def render_validate(catalog):
           .replace("@@PYODIDE_INDEX_URL@@", PYODIDE_INDEX_URL)
           .replace("@@PYODIDE_SRI@@", PYODIDE_SRI)
           .replace("@@RULE_PAGES_JSON@@", rule_pages_json))
+    # Every localised literal is injected as a JSON-encoded STRING LITERAL, so
+    # the emitted script is exactly what a hand-typed literal would have been.
+    # '<' is refused outright rather than escaped: no message on this page has
+    # any business carrying markup, and a '</script>' smuggled through a
+    # translation would end the inline block early.
+    for token in sorted(_VALIDATE_JS_STRINGS[lang]):
+        value = _VALIDATE_JS_STRINGS[lang][token]
+        if "<" in value:
+            raise ValueError("validator string %r contains '<': %r"
+                             % (token, value))
+        js = js.replace("@@%s@@" % token,
+                        json.dumps(value, ensure_ascii=False))
+    left = [tok for tok in ("@@S_", "@@ENGINE_", "@@RULES_") if tok in js]
+    if left:
+        raise ValueError("unsubstituted validator placeholder(s) %r for "
+                         "lang=%r" % (left, lang))
 
     style_extra = (
         "\nbutton.load { font: inherit; font-weight: 700; cursor: pointer;"
@@ -5140,7 +5658,7 @@ def render_validate(catalog):
     # resource in the static document (the Pyodide loader is injected by the
     # inline script only after the explicit button click).
     w("<!doctype html>")
-    w('<html lang="en">')
+    w('<html lang="%s">' % lang)
     w("<head>")
     w('<meta charset="utf-8">')
     w('<meta name="viewport" content="width=device-width, initial-scale=1">')
@@ -5148,150 +5666,54 @@ def render_validate(catalog):
     w('<meta name="description" content="%s">' % _h(description))
     w('<link rel="canonical" href="%s">' % _h(canonical))
     # Link-preview card (Open Graph / Twitter) from the same title/description/
-    # canonical this head already emitted; lang matches <html lang="en"> above.
-    w(_share_meta(title, description, canonical, lang="en"))
+    # canonical this head already emitted; lang matches <html lang> above.
+    w(_share_meta(title, description, canonical, lang=lang))
     w("<style>%s%s</style>" % (_STYLE, style_extra))
     w('<script type="application/ld+json">%s</script>' % ld_json)
     w("</head>")
     w("<body>")
     w("<main>")
-    w('<p class="crumb"><a href="../index.html">einvoice</a> / '
-      "Browser validator</p>")
-    w("<h1>Validate an invoice in your browser</h1>")
-    w('<p class="lead">Drop an <strong>XRechnung</strong> XML &mdash; UBL or '
-      "UN/CEFACT&nbsp;CII, both official syntaxes &mdash; or a "
-      "<strong>ZUGFeRD&nbsp;/&nbsp;Factur-X</strong> PDF here and the same "
-      '<strong><span data-claim="rule-count">%d</span>-rule</strong> '
-      "EN&nbsp;16931 engine that powers the CLI grades it — no account, no "
-      "install. The engine runs <em>inside your browser</em> (CPython on "
-      "WebAssembly via Pyodide), so the invoice itself is never uploaded: "
-      "after the one-time runtime download, validation makes no network "
-      "request that carries your file.</p>" % n_rules)
+    w(T["crumb"])
+    w(T["h1"])
+    w(T["lead"] % n_rules)
 
-    w("<h2>Step 1 — load the validator</h2>")
-    w("<p>Nothing is fetched until you click. The button downloads the "
-      "pinned Pyodide runtime from the jsDelivr CDN (exact version "
-      "<code>%s</code>, subresource-integrity checked) plus the engine "
-      "modules from this site — about %d&nbsp;MB uncompressed, less on the "
-      "wire. On a slow connection the first start can take a minute; "
-      "afterwards your browser cache makes it quick.</p>"
-      % (_h(PYODIDE_VERSION), PYODIDE_APPROX_MB))
-    w('<p><button id="load-btn" type="button" class="load">'
-      "Load validator (~%d&nbsp;MB)</button></p>" % PYODIDE_APPROX_MB)
+    w(T["h2_step1"])
+    w(T["step1_para"] % (_h(PYODIDE_VERSION), PYODIDE_APPROX_MB))
+    w(T["load_btn"] % PYODIDE_APPROX_MB)
     w('<p id="status" class="status" role="status" aria-live="polite"></p>')
 
     w('<div id="fallback" hidden>')
-    w("<p>No browser run today? The identical engine is a pip install away "
-      "(Python&nbsp;3.10+, zero dependencies):</p>")
+    w(T["fallback_para"])
+    # Shell commands are NEVER translated: they are the literal bytes a reader
+    # types, pinned against the docs by test_site_command_truth.py.
     w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
       "einvoice validate --profile xrechnung invoice.xml</code></pre>")
     w("</div>")
 
     w('<div id="picker" hidden>')
-    w("<h2>Step 2 — pick an invoice</h2>")
-    w('<label class="dropzone" id="dropzone" for="file-input">'
-      "Drag &amp; drop an invoice here, or click to choose a file "
-      "(<code>.xml</code> XRechnung in UBL <em>or</em> CII, or a "
-      "ZUGFeRD/Factur-X <code>.pdf</code>)</label>")
-    w('<p><input type="file" id="file-input" '
-      'accept=".xml,.pdf,application/xml,text/xml,application/pdf" disabled> '
-      '<label for="profile">Profile:</label> '
-      '<select id="profile">'
-      '<option value="xrechnung" selected>xrechnung (EN 16931 + German '
-      "CIUS)</option>"
-      '<option value="en16931">en16931 (core only)</option>'
-      "</select></p>")
+    w(T["h2_step2"])
+    w(T["dropzone"])
+    w(T["picker_controls"])
     w("</div>")
 
     w('<div id="result" aria-live="polite"></div>')
 
-    w("<h2>What you get, and honest limits</h2>")
-    w("<p>The output is the engine&rsquo;s own conformance report: a "
-      "pass/fail verdict (fail means a <em>fatal</em> rule fired), the fatal "
-      "and warning counts, and one row per finding with its severity, rule "
-      "id and message. Where the bundled remediation catalog has an entry "
-      "for the rule, the row also carries that entry&rsquo;s plain-language "
-      "title and its one-line <em>Fix</em> hint &mdash; the same wording the "
-      "CLI&rsquo;s <code>--json</code> report and the rule pages use, "
-      "relayed verbatim, never rephrased in the browser. Every rule id that "
-      "has a reference page links to it &mdash; the same pages under "
-      "<a href=\"../rules/index.html\">the rule index</a>, with the official "
-      "Schematron assert, the BT/BG terms and a concrete fix in English and "
-      "German.</p>")
-    w("<p>Where the engine could place a finding in the file, the row also "
-      "carries a line number &mdash; in one of two deliberately different "
-      "shapes, because they mean different things. "
-      "<code>at line 28</code> means the offending element <em>is</em> on "
-      "line&nbsp;28. <code>(insertion point line 28)</code> means the "
-      "opposite: nothing on line&nbsp;28 is wrong, that is simply where the "
-      "<em>missing</em> element would go &mdash; the wording matches the "
-      "CLI&rsquo;s text report exactly. Findings the engine cannot place "
-      "honestly carry no line at all rather than a guessed one; the "
-      "<code>0</code>-th line and a &ldquo;:1&rdquo; fallback are both "
-      "worse than silence.</p>")
-    w("<p>Every result &mdash; pass or fail &mdash; also offers a "
-      "<strong>Download this report</strong> link. That file is the same "
-      "single self-contained HTML document <code>einvoice validate "
-      "--format html</code> writes on the command line: no script, no "
-      "external stylesheet, no web font, nothing to fetch, so it opens the "
-      "same way in five years or behind a corporate proxy. It is built by "
-      "the engine <em>in this tab</em> from the validation you just ran and "
-      "handed to you as a local <code>blob:</code> file &mdash; your invoice "
-      "is still not uploaded, and neither is the report. Forward it to "
-      "whoever owns the Leitweg-ID, or attach it to the ERP ticket.</p>")
-    w("<p>Next to that link, a <strong>Language of the downloaded "
-      "report</strong> selector switches that one file between English "
-      "(the default) and German &mdash; both are built by the engine from "
-      "the same single validation run, so switching re-validates nothing "
-      "and uploads nothing. Stated exactly: the German file carries German "
-      "rule titles and German <code>Behebung</code> fix hints on all "
-      "297&nbsp;catalogued rules, plus the official KoSIT German "
-      "<code>&lt;sch:assert&gt;</code> wording on the 50 rules that publish "
-      "one; an EN&nbsp;16931 core rule with no official German keeps its "
-      "English message, which the engine itself marks <code>[en]</code> and "
-      "explains in a note rather than machine-translating. The page you are "
-      "reading stays in English either way.</p>")
-    w("<p>Same limits as the CLI, stated plainly: no XSD structural "
-      "validation; UBL <code>Invoice</code> and UBL 2.1 <code>CreditNote</code> "
-      "are both validated through the same EN 16931 engine, and so is "
-      "UN/CEFACT&nbsp;CII &mdash; both as a plain <code>.xml</code> file "
-      "whose root element is <code>CrossIndustryInvoice</code> "
-      "(XRechnung&rsquo;s second official syntax, and what ZUGFeRD and "
-      "Factur-X carry) and as the XML embedded in a ZUGFeRD/Factur-X "
-      "<code>.pdf</code>, which the page extracts for you before grading. "
-      "Any other root element is still refused up front with the structural "
-      "<code>S-ROOT</code> fatal rather than half-graded. Every "
-      "fireable official <code>BR-CL-*</code> code-list check is now "
-      "implemented in both syntaxes. A green result means &ldquo;no implemented fatal rule "
-      "fired&rdquo;, not &ldquo;certified legally conformant&rdquo;. "
-      "Browser-specific: the ~%d&nbsp;MB runtime is real — on a metered or "
-      "very slow connection the terminal route below is the better tool. "
-      "Encrypted or exotic PDF containers the zero-dependency extractor "
-      "cannot open are reported honestly as "
-      "<code>unsupported-container</code>, never silently passed.</p>"
-      % PYODIDE_APPROX_MB)
+    w(T["h2_limits"])
+    w(T["limits_p1"])
+    w(T["limits_p2"])
+    w(T["limits_p3"])
+    w(T["limits_p4"])
+    w(T["limits_p5"] % PYODIDE_APPROX_MB)
 
-    w("<h2>Prefer the terminal?</h2>")
-    w("<p>The browser page and the package run the <em>same</em> engine "
-      "modules — the copies under <code>engine/</code> are byte-identical "
-      "to the released package, pinned by sha256 in a committed manifest. "
-      "Locally that is:</p>")
+    w(T["h2_terminal"])
+    w(T["terminal_p1"])
     w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
       "einvoice validate --profile xrechnung invoice.xml\n"
       "einvoice validate --json --profile xrechnung invoice.xml</code></pre>")
-    w("<p>Start with the <a href=\"../walkthrough/index.html\">5-minute "
-      "worked walkthrough</a>, or read the honest "
-      "<a href=\"../compare/index.html\">comparison with the official KoSIT "
-      "validator and Mustangproject</a>.</p>")
+    w(T["terminal_p2"])
 
     w("<footer>")
-    w("Free and open source (Apache-2.0); see "
-      '<a href="../licensing/index.html">licensing</a>. '
-      "Generated by <code>gen_site.py</code>. This page itself loads with no "
-      "network requests; clicking &ldquo;Load validator&rdquo; downloads the "
-      "pinned Pyodide runtime (<code>%s</code>, MPL-2.0, not vendored) from "
-      "jsDelivr and the engine modules from this site — your invoice is "
-      "never uploaded." % _h(PYODIDE_VERSION))
+    w(T["footer"] % _h(PYODIDE_VERSION))
     w("</footer>")
     w("</main>")
     w("<script>%s</script>" % js)
@@ -5318,7 +5740,8 @@ def render_sitemap(catalog):
     still linked from the hub; they are simply not advertised for indexing.
     """
     locs = [_url_landing(), _url_hub(), _url_walkthrough(), _url_licensing(),
-            _url_compare(), _url_validate(), _url_de(), _url_de_walkthrough()]
+            _url_compare(), _url_validate(), _url_de(), _url_de_walkthrough(),
+            _url_de_validate()]
     locs += [_url_rule(rid) for rid in indexable_rule_ids(catalog)]
     lines = []
     w = lines.append
@@ -5465,6 +5888,7 @@ COMPARE_PATH = os.path.join(COMPARE_DIR, "index.html")
 VALIDATE_PATH = os.path.join(VALIDATE_DIR, "index.html")
 DE_PATH = os.path.join(DE_DIR, "index.html")
 DE_WALKTHROUGH_PATH = os.path.join(DE_WALKTHROUGH_DIR, "index.html")
+DE_VALIDATE_PATH = os.path.join(DE_VALIDATE_DIR, "index.html")
 SITEMAP_PATH = os.path.join(SITE_DIR, "sitemap.xml")
 ROBOTS_PATH = os.path.join(SITE_DIR, "robots.txt")
 
@@ -5488,6 +5912,9 @@ def render_surface(catalog):
         VALIDATE_PATH: render_validate(catalog),
         DE_PATH: render_de(),
         DE_WALKTHROUGH_PATH: render_de_walkthrough(catalog),
+        # Same renderer, same script blob, same engine bundle — German
+        # strings only (T-VHDEV.1).
+        DE_VALIDATE_PATH: render_validate(catalog, lang="de"),
         SITEMAP_PATH: render_sitemap(catalog),
         ROBOTS_PATH: render_robots(),
         # The link-preview card (bytes, like the engine bundle) — registered

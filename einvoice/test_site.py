@@ -215,6 +215,10 @@ SURFACE_LDJSON_TYPES = {
     "rules/index.html": {"BreadcrumbList"},
     # Pre-existing (T-VHWEB.2), listed so the map covers the whole surface.
     "validate/index.html": {"WebApplication"},
+    # The SAME application in German (T-VHDEV.1) — one more page, not one
+    # more claim: its JSON-LD is the same WebApplication node with German
+    # name/description and its own canonical.
+    "de/validate/index.html": {"WebApplication"},
 }
 
 # ---------------------------------------------------------------------------
@@ -558,6 +562,7 @@ def main():
     validate_path = os.path.join(WWW_DIR, "validate", "index.html")
     de_path = os.path.join(WWW_DIR, "de", "index.html")
     de_walkthrough_path = os.path.join(WWW_DIR, "de", "walkthrough", "index.html")
+    de_validate_path = os.path.join(WWW_DIR, "de", "validate", "index.html")
     sitemap_path = os.path.join(WWW_DIR, "sitemap.xml")
     robots_path = os.path.join(WWW_DIR, "robots.txt")
     engine_dir = os.path.join(WWW_DIR, "validate", "engine")
@@ -569,6 +574,7 @@ def main():
                       (validate_path, "www/validate/index.html"),
                       (de_path, "www/de/index.html"),
                       (de_walkthrough_path, "www/de/walkthrough/index.html"),
+                      (de_validate_path, "www/de/validate/index.html"),
                       (sitemap_path, "www/sitemap.xml"),
                       (robots_path, "www/robots.txt")):
         check(os.path.exists(pth), "surface file missing: %s" % name)
@@ -605,6 +611,8 @@ def main():
         html_files.append(de_path)
     if os.path.exists(de_walkthrough_path):
         html_files.append(de_walkthrough_path)
+    if os.path.exists(de_validate_path):
+        html_files.append(de_validate_path)
     for rid in sorted(want & have):
         rp = os.path.join(RULES_DIR, rid, "index.html")
         if os.path.exists(rp):
@@ -648,7 +656,8 @@ def main():
         expected = {_gen._url_landing(), _gen._url_hub(),
                     _gen._url_walkthrough(), _gen._url_licensing(),
                     _gen._url_compare(), _gen._url_validate(),
-                    _gen._url_de(), _gen._url_de_walkthrough()}
+                    _gen._url_de(), _gen._url_de_walkthrough(),
+                    _gen._url_de_validate()}
         indexable = set(_gen.indexable_rule_ids(catalog))
         check(indexable <= want,
               "indexable_rule_ids() returned ids outside the catalog: %s"
@@ -697,7 +706,8 @@ def main():
                        _gen._url_compare(): compare_path,
                        _gen._url_validate(): validate_path,
                        _gen._url_de(): de_path,
-                       _gen._url_de_walkthrough(): de_walkthrough_path}
+                       _gen._url_de_walkthrough(): de_walkthrough_path,
+                       _gen._url_de_validate(): de_validate_path}
         for rid in (want & have):
             loc_to_file[_gen._url_rule(rid)] = os.path.join(
                 RULES_DIR, rid, "index.html")
@@ -1087,6 +1097,158 @@ def main():
                   "English landing has no visible href=\"validate/"
                   "index.html\" link to the browser validator")
 
+    # ---- (j2) GERMAN EDITION OF THE VALIDATOR (T-VHDEV.1) ------------------
+    # www/de/validate/index.html is the SAME application, in German, for the
+    # market that has a legal reason to use it. Three properties are graded
+    # here and nowhere else:
+    #   1. it really is German — not the English page with a swapped attribute;
+    #   2. it REUSES the one engine bundle and the one rule-page tree (the
+    #      relative bases point back up at www/validate/engine/ and www/rules/,
+    #      and the directory listing above proves nothing was copied);
+    #   3. it is as self-contained as the English page: no img, no iframe, no
+    #      eager <script src=>, no non-canonical <link>.
+    check(os.path.exists(de_validate_path),
+          "www/de/validate/index.html missing (T-VHDEV.1)")
+    if os.path.exists(de_validate_path) and os.path.exists(validate_path):
+        dv_raw = open(de_validate_path, encoding="utf-8").read()
+        en_raw_v = open(validate_path, encoding="utf-8").read()
+
+        check('<html lang="de">' in dv_raw,
+              "www/de/validate/index.html does not declare <html lang=\"de\">")
+        check('<html lang="en">' not in dv_raw,
+              "the German validator also declares <html lang=\"en\">")
+        dcm = re.search(
+            r'<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]*)"', dv_raw)
+        check(dcm is not None and dcm.group(1) == _gen._url_de_validate(),
+              "German validator canonical is not gen_site._url_de_validate() "
+              "(%r)" % (dcm.group(1) if dcm else None))
+
+        # Self-containment, the same three guards the English page gets.
+        check(not re.search(r'<script\b[^>]*\bsrc\s*=', dv_raw, re.IGNORECASE),
+              "German validator has a <script src=...> (eager external script)")
+        check(not re.search(r'<link\b(?![^>]*\brel="canonical")', dv_raw,
+                            re.IGNORECASE),
+              "German validator has a non-canonical <link>")
+        check("<img" not in dv_raw.lower() and "<iframe" not in dv_raw.lower(),
+              "German validator embeds an img/iframe element")
+
+        # ONE bundle, ONE rule tree: the German page walks back up to them.
+        check('fetch("../../validate/engine/manifest.json")' in dv_raw,
+              "German validator does not fetch the SHARED engine manifest at "
+              "../../validate/engine/manifest.json")
+        check('"../../rules/"' in dv_raw,
+              "German validator findings do not link into the shared "
+              "../../rules/ tree")
+        check("engine/index.html" not in dv_raw,
+              "German validator references a copied engine tree")
+
+        # It is NOT the English page. Every user-visible English string the
+        # task named must be gone from the German document...
+        for _eng in (
+                "Validate an XRechnung / ZUGFeRD invoice in your browser",
+                "Validate an invoice in your browser",
+                "load the validator",
+                "Load validator (~",
+                "Drag &amp; drop an invoice here",
+                '<label for="profile">Profile:</label>',
+                "en16931 (core only)",
+                "What you get, and honest limits",
+                "Prefer the terminal?",
+                "Fetching the Pyodide runtime from jsDelivr ",
+                "Starting the Python runtime (WebAssembly)",
+                "Mounting the engine modules",
+                "Validator ready (engine ",
+                "The validator could not load: ",
+                "Findings for ",
+                "Not validated (",
+                '["Severity", "Rule", "Message"]',
+                "Download this report (",
+                "Language of the downloaded report: ",
+                "Your invoice is not uploaded.",
+                "Done — validated locally; nothing was uploaded.",
+                "Validation errored: "):
+            check(_eng not in dv_raw,
+                  "German validator still carries the English string %r"
+                  % _eng)
+        # ...and its German counterpart must really be there (a page of empty
+        # strings would sail through the loop above).
+        for _de in ("Rechnung im Browser pr&uuml;fen",
+                    "Schritt 1 &mdash; Validator laden",
+                    "Validator laden (~",
+                    "Rechnung hierher ziehen",
+                    '<label for="profile">Profil:</label>',
+                    "en16931 (nur Kern)",
+                    "Was Sie bekommen &mdash; und die ehrlichen Grenzen",
+                    "Lieber im Terminal?",
+                    "Die Pyodide-Laufzeitumgebung wird von jsDelivr geladen ",
+                    "Die Engine-Module werden eingebunden",
+                    "Validator bereit (Engine ",
+                    "Der Validator konnte nicht geladen werden: ",
+                    "Befunde f\u00fcr ",
+                    "Nicht validiert (",
+                    '["Schweregrad", "Regel", "Meldung"]',
+                    "Diesen Bericht herunterladen (",
+                    "Sprache des heruntergeladenen Berichts: ",
+                    "Ihre Rechnung wird nicht hochgeladen.",
+                    "Fertig \u2014 lokal validiert; nichts wurde hochgeladen.",
+                    "Validierung fehlgeschlagen: "):
+            check(_de in dv_raw,
+                  "German validator is missing the German string %r" % _de)
+
+        # HONESTY PARITY with the English page: the first-load cost warning is
+        # kept, and "the invoice is never uploaded" is stated with exactly the
+        # same force — a translation may not quietly soften or strengthen it.
+        check("etwa eine Minute" in dv_raw,
+              "German validator dropped the honest ~1-minute first-start "
+              "warning the English page carries")
+        check("nie hochgeladen" in dv_raw,
+              "German validator does not state that the invoice is never "
+              "uploaded")
+        check("wird nirgendwohin hochgeladen." in dv_raw,
+              "German validator's ready-state message dropped the "
+              "not-uploaded promise the English one makes")
+
+        # Same claims discipline as the English page: the rule-count figure
+        # binds to the live registry, and the linkable-rule id list is the
+        # live catalog (one list, both editions).
+        live_rules_dv = len(_coverage.engine_fireable_ids())
+        dcounts = re.findall(r'data-claim="rule-count">(\d+)<', dv_raw)
+        check(len(dcounts) >= 1,
+              "German validator emits no rule-count claim")
+        for _c in dcounts:
+            check(int(_c) == live_rules_dv,
+                  "German validator rule-count claim %s != live "
+                  "engine_fireable_ids count %d" % (_c, live_rules_dv))
+        drp = re.search(r"var RULE_PAGES = (\[[^\]]*\]);", dv_raw)
+        check(drp is not None, "German validator embeds no RULE_PAGES id list")
+        if drp:
+            try:
+                d_ids = json.loads(drp.group(1))
+            except Exception as exc:  # noqa: BLE001
+                d_ids = None
+                check(False,
+                      "German validator RULE_PAGES does not parse: %s" % exc)
+            if d_ids is not None:
+                check(set(d_ids) == set(catalog),
+                      "German validator RULE_PAGES != live catalog ids")
+
+        # ONE engine run, one Pyodide pin — the shared script blob, unforked.
+        check(en_raw_v.count("build_report(path, profile=profile)")
+              == dv_raw.count("build_report(path, profile=profile)") == 1,
+              "the German validator forked the engine bridge (build_report "
+              "call count differs from the English page)")
+        check(_gen.PYODIDE_JS_URL in dv_raw and _gen.PYODIDE_SRI in dv_raw,
+              "German validator does not carry the pinned Pyodide URL + SRI")
+
+        # The German landing links to IT, not to the English validator.
+        if os.path.exists(de_path):
+            de_doc_v = open(de_path, encoding="utf-8").read()
+            check('href="validate/index.html"' in de_doc_v,
+                  "www/de/index.html does not link to the German validator")
+            check('href="../validate/index.html"' not in de_doc_v,
+                  "www/de/index.html still sends German readers to the "
+                  "ENGLISH validator")
+
     # ---- (k) SURFACE-PAGE STRUCTURED DATA (T-VHSHARE.2) ---------------------
     # Every selling page in SURFACE_LDJSON_TYPES must carry EXACTLY ONE
     # application/ld+json element that parses, declares only allowlisted
@@ -1114,7 +1276,8 @@ def main():
     surface_urls = {_gen._url_landing(), _gen._url_hub(),
                     _gen._url_walkthrough(), _gen._url_licensing(),
                     _gen._url_compare(), _gen._url_validate(),
-                    _gen._url_de(), _gen._url_de_walkthrough()}
+                    _gen._url_de(), _gen._url_de_walkthrough(),
+                    _gen._url_de_validate()}
     crumb_re = re.compile(r'<p class="crumb">(.*?)</p>', re.S)
 
     for rel, allowed in sorted(SURFACE_LDJSON_TYPES.items()):
@@ -1289,7 +1452,7 @@ def main():
         surface_descs = []
         for spath in (landing_path, hub_path, walkthrough_path,
                       licensing_path, compare_path, validate_path, de_path,
-                      de_walkthrough_path):
+                      de_walkthrough_path, de_validate_path):
             sraw = open(spath, encoding="utf-8").read()
             tm = _TITLE_RE.search(sraw)
             dm = _DESC_RE.search(sraw)
@@ -1416,18 +1579,36 @@ def main():
                       % _p["checkout_form"])
 
         # HARD LINE: no per-rule German pages (thin-content line) — www/de/
-        # holds EXACTLY the product page index.html plus the single worked
-        # walkthrough/ subdir (T-VHDE.3), and nothing else. The walkthrough
-        # subdir itself holds only its index.html — one German walkthrough, not
-        # a fan-out of pages.
+        # holds EXACTLY the product page index.html, the single worked
+        # walkthrough/ subdir (T-VHDE.3) and the single validate/ subdir
+        # (T-VHDEV.1), and nothing else. The walkthrough subdir itself holds
+        # only its index.html — one German walkthrough, not a fan-out of
+        # pages — and so does validate/.
+        #
+        # WHAT THIS LINE FORBIDS, restated because the list grew by one: a
+        # FAN-OUT of near-duplicate German pages generated per rule (or per
+        # anything else). validate/ is not that: it is ONE functional tool
+        # page, the German edition of the browser validator, sharing the
+        # single engine bundle at www/validate/engine/ and the single rule
+        # tree at www/rules/ rather than copying either. The list below is an
+        # EXACT set on purpose: a new entry has to be argued for here, by
+        # name, and www/de/rules/ stays forbidden outright.
         de_dir = os.path.dirname(de_path)
         check(not os.path.isdir(os.path.join(de_dir, "rules")),
               "per-rule German pages exist under www/de/rules/ (thin-content "
               "hard line)")
         de_entries = sorted(os.listdir(de_dir))
-        check(de_entries == ["index.html", "walkthrough"],
-              "www/de/ must hold exactly index.html + walkthrough/, got: %r"
-              % de_entries)
+        check(de_entries == ["index.html", "validate", "walkthrough"],
+              "www/de/ must hold exactly index.html + validate/ + "
+              "walkthrough/, got: %r" % de_entries)
+        de_val_dir = os.path.join(de_dir, "validate")
+        check(os.path.isdir(de_val_dir)
+              and sorted(os.listdir(de_val_dir)) == ["index.html"],
+              "www/de/validate/ must hold exactly index.html (the engine "
+              "bundle and the rule pages are REUSED from www/validate/engine/ "
+              "and www/rules/, never copied), got: %r"
+              % (sorted(os.listdir(de_val_dir))
+                 if os.path.isdir(de_val_dir) else None))
         de_walk_dir = os.path.join(de_dir, "walkthrough")
         check(os.path.isdir(de_walk_dir)
               and sorted(os.listdir(de_walk_dir)) == ["index.html"],

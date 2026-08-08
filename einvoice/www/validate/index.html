@@ -431,7 +431,8 @@ Free and open source (Apache-2.0); see <a href="../licensing/index.html">licensi
       var lbl = document.createElement("label");
       lbl.htmlFor = "report-lang";
       // Names the REPORT, not the page: this control translates the
-      // downloaded document only. The page around it stays English.
+      // downloaded document only; it never changes the language of the
+      // page around it (in either language edition of this page).
       lbl.textContent = "Language of the downloaded report: ";
       var sel = document.createElement("select");
       sel.id = "report-lang";

@@ -5665,6 +5665,21 @@ def render_validate(catalog, lang="en"):
     w("<title>%s</title>" % _h(title))
     w('<meta name="description" content="%s">' % _h(description))
     w('<link rel="canonical" href="%s">' % _h(canonical))
+    # hreflang alternates BOTH directions with the other-language validator
+    # (T-VHDEV.2). ONE renderer emits ONE triple for BOTH languages: the set of
+    # alternates is a property of the PAGE PAIR, not of the edition being
+    # rendered, so the English page and the German page are guaranteed to
+    # declare the identical en/de/x-default set and can never drift apart.
+    # x-default points at the English edition (the canonical language).
+    # Absolute BASE_URL link elements from the same _url_*() helpers that build
+    # the canonical above and every sitemap <loc>, so canonical, sitemap and
+    # alternates cannot disagree; navigational/SEO markup, not fetched
+    # resources, so the offline-openability contract is untouched.
+    for _hl, _href in (("en", _url_validate()),
+                       ("de", _url_de_validate()),
+                       ("x-default", _url_validate())):
+        w('<link rel="alternate" hreflang="%s" href="%s">'
+          % (_h(_hl), _h(_href)))
     # Link-preview card (Open Graph / Twitter) from the same title/description/
     # canonical this head already emitted; lang matches <html lang> above.
     w(_share_meta(title, description, canonical, lang=lang))

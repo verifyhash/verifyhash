@@ -76,7 +76,9 @@ Checks (each an independent hard assert):
       PRODUCTION page earning its place, not gate-weakening). STATIC asserts
       only (no browser, no network, per the task's constitution line): the
       static document references NO external resource eagerly (no <script
-      src=...>, no non-canonical <link>); the pinned Pyodide CDN URL +
+      src=...>, and the ONLY <link>s are the canonical plus the three
+      hreflang alternates pairing it with the German edition); the pinned
+      Pyodide CDN URL +
       sha384 SRI + crossorigin="anonymous" appear ONLY inside the inline
       script (dynamic injection on explicit click); the pip-install fallback
       snippet is present; the embedded RULE_PAGES id list equals the live
@@ -921,6 +923,68 @@ def main():
             check(banned not in low_cmp,
                   "compare page carries FUD-adjacent copy: %r" % banned)
 
+    # Both validator editions are held to the same <link> contract: the ONLY
+    # <link> elements allowed in the document are the one self-referential
+    # canonical and the three hreflang alternates that pair the English and
+    # German editions (T-VHDEV.2). Alternates are navigational/SEO metadata,
+    # never a fetched resource, so self-containment is unaffected — but a
+    # stylesheet/icon/preload/prefetch/dns-prefetch <link>, an extra canonical,
+    # a duplicate alternate, or an href off BASE_URL is still a hard failure.
+    # This is STRICTLY stronger than the "no non-canonical <link>" rule it
+    # replaces: that one only counted tags, this one pins rel, count and href.
+    _link_tag_re = re.compile(r'<link\b[^>]*>', re.IGNORECASE)
+    _link_rel_re = re.compile(r'\brel="([^"]*)"', re.IGNORECASE)
+    _link_href_re = re.compile(r'\bhref="([^"]*)"', re.IGNORECASE)
+
+    def check_validator_links(label, raw, want_canonical, want_alternates):
+        tags = _link_tag_re.findall(raw)
+        check(len(tags) == 1 + len(want_alternates),
+              "%s: expected exactly %d <link> elements (1 canonical + %d "
+              "hreflang alternates), got %d: %r"
+              % (label, 1 + len(want_alternates), len(want_alternates),
+                 len(tags), tags))
+        canonicals = []
+        alternates = {}
+        for tag in tags:
+            rel_m = _link_rel_re.search(tag)
+            href_m = _link_href_re.search(tag)
+            rel = rel_m.group(1).lower() if rel_m else None
+            check(rel in ("canonical", "alternate"),
+                  "%s: <link> with rel=%r is neither canonical nor an "
+                  "hreflang alternate: %r" % (label, rel, tag))
+            check(href_m is not None
+                  and href_m.group(1).startswith(_gen.BASE_URL + "/"),
+                  "%s: <link> href is not an absolute BASE_URL url: %r"
+                  % (label, tag))
+            if rel == "canonical":
+                canonicals.append(href_m.group(1) if href_m else None)
+            elif rel == "alternate":
+                hl_m = re.search(r'\bhreflang="([^"]*)"', tag, re.IGNORECASE)
+                check(hl_m is not None,
+                      "%s: rel=\"alternate\" <link> without hreflang: %r"
+                      % (label, tag))
+                if hl_m is not None:
+                    check(hl_m.group(1) not in alternates,
+                          "%s: duplicate hreflang=%r" % (label, hl_m.group(1)))
+                    alternates[hl_m.group(1)] = (href_m.group(1)
+                                                 if href_m else None)
+        check(canonicals == [want_canonical],
+              "%s: canonical <link>s are %r, expected exactly [%r]"
+              % (label, canonicals, want_canonical))
+        check(alternates == want_alternates,
+              "%s: hreflang alternates are %r, expected %r"
+              % (label, alternates, want_alternates))
+
+    # The one shared expectation both editions must satisfy, in BOTH
+    # directions: en -> the English validator, de -> the German validator,
+    # x-default -> the English (canonical-language) edition. Built from the
+    # same _url_*() helpers gen_site uses for the canonical and the sitemap.
+    VALIDATOR_ALTERNATES = {
+        "en": _gen._url_validate(),
+        "de": _gen._url_de_validate(),
+        "x-default": _gen._url_validate(),
+    }
+
     # ---- (j) in-browser validator page (T-VHWEB.2): STATIC pins only -------
     # No browser, no network, per the task's constitution line — every assert
     # below reads the committed bytes. The page joins the pinned canonical
@@ -938,9 +1002,8 @@ def main():
         check(not re.search(r'<script\b[^>]*\bsrc\s*=', val_raw,
                             re.IGNORECASE),
               "validate page has a <script src=...> (eager external script)")
-        check(not re.search(r'<link\b(?![^>]*\brel="canonical")', val_raw,
-                            re.IGNORECASE),
-              "validate page has a non-canonical <link>")
+        check_validator_links("validate page", val_raw,
+                              _gen._url_validate(), VALIDATOR_ALTERNATES)
         check("<img" not in val_raw.lower()
               and "<iframe" not in val_raw.lower(),
               "validate page embeds an img/iframe element")
@@ -1106,7 +1169,8 @@ def main():
     #      relative bases point back up at www/validate/engine/ and www/rules/,
     #      and the directory listing above proves nothing was copied);
     #   3. it is as self-contained as the English page: no img, no iframe, no
-    #      eager <script src=>, no non-canonical <link>.
+    #      eager <script src=>, and the only <link>s are the canonical plus
+    #      the three hreflang alternates it shares with the English edition.
     check(os.path.exists(de_validate_path),
           "www/de/validate/index.html missing (T-VHDEV.1)")
     if os.path.exists(de_validate_path) and os.path.exists(validate_path):
@@ -1126,9 +1190,8 @@ def main():
         # Self-containment, the same three guards the English page gets.
         check(not re.search(r'<script\b[^>]*\bsrc\s*=', dv_raw, re.IGNORECASE),
               "German validator has a <script src=...> (eager external script)")
-        check(not re.search(r'<link\b(?![^>]*\brel="canonical")', dv_raw,
-                            re.IGNORECASE),
-              "German validator has a non-canonical <link>")
+        check_validator_links("German validator", dv_raw,
+                              _gen._url_de_validate(), VALIDATOR_ALTERNATES)
         check("<img" not in dv_raw.lower() and "<iframe" not in dv_raw.lower(),
               "German validator embeds an img/iframe element")
 
@@ -1646,6 +1709,105 @@ def main():
             check('href="walkthrough/index.html"' in de_raw,
                   "www/de/index.html has no href=\"walkthrough/index.html\" "
                   "link to the German walkthrough")
+
+    # ---- (h2) VALIDATOR LANGUAGE PAIR (T-VHDEV.2) -------------------------
+    # www/validate/index.html and www/de/validate/index.html are two editions
+    # of the same tool and must declare each other, so a search engine can
+    # route a German query to the German page instead of treating the pair as
+    # competing near-duplicates. BOTH pages carry the SAME three alternates
+    # (en -> English validator, de -> German validator, x-default -> English,
+    # the canonical language), every href absolute and equal to the _url_*()
+    # helper that also builds the canonical and the sitemap <loc>. Exactly
+    # three: a fourth would mean a stray/duplicated tag.
+    canon_re = re.compile(
+        r'<link\b[^>]*\brel="canonical"[^>]*\bhref="([^"]*)"', re.IGNORECASE)
+    if os.path.exists(validate_path) and os.path.exists(de_validate_path):
+        en_val_raw = open(validate_path, encoding="utf-8").read()
+        de_val_raw = open(de_validate_path, encoding="utf-8").read()
+        want_alts = {
+            "en": _gen._url_validate(),
+            "de": _gen._url_de_validate(),
+            "x-default": _gen._url_validate(),
+        }
+        for label, raw, want_canon, want_lang in (
+                ("www/validate/index.html", en_val_raw,
+                 _gen._url_validate(), "en"),
+                ("www/de/validate/index.html", de_val_raw,
+                 _gen._url_de_validate(), "de")):
+            pairs = alt_re.findall(raw)
+            # Exactly three tags, and exactly three DISTINCT hreflang values:
+            # duplicates would collapse in the dict comparison below.
+            check(len(pairs) == 3,
+                  "%s: expected exactly 3 hreflang link tags, got %d (%r)"
+                  % (label, len(pairs), pairs))
+            got = {hl: href for hl, href in pairs}
+            check(len(got) == 3,
+                  "%s: duplicate hreflang value(s) among %r" % (label, pairs))
+            check(got == want_alts,
+                  "%s: hreflang alternates are %r, expected %r"
+                  % (label, got, want_alts))
+            # Every href must be an absolute BASE_URL URL (never a relative
+            # path), on the same origin as the canonical.
+            for hl, href in sorted(got.items()):
+                check(href.startswith(_gen.BASE_URL + "/"),
+                      "%s: hreflang=%r href %r is not under BASE_URL %r"
+                      % (label, hl, href, _gen.BASE_URL))
+            # The canonical is UNCHANGED and still self-referential — adding
+            # alternates must never repoint a page at its counterpart.
+            cm = canon_re.search(raw)
+            check(cm is not None and cm.group(1) == want_canon,
+                  "%s: canonical is %r, expected self-referential %r"
+                  % (label, cm.group(1) if cm else None, want_canon))
+            check('<html lang="%s">' % want_lang in raw,
+                  "%s: does not declare <html lang=\"%s\">"
+                  % (label, want_lang))
+        # Reciprocity, stated the other way round: each page's alternate for
+        # the OTHER language is the other page's own canonical.
+        en_alts = {hl: href for hl, href in alt_re.findall(en_val_raw)}
+        de_alts_v = {hl: href for hl, href in alt_re.findall(de_val_raw)}
+        de_canon_m = canon_re.search(de_val_raw)
+        en_canon_m = canon_re.search(en_val_raw)
+        check(de_canon_m is not None
+              and en_alts.get("de") == de_canon_m.group(1),
+              "English validator hreflang=\"de\" (%r) is not the German "
+              "validator's canonical (%r)"
+              % (en_alts.get("de"),
+                 de_canon_m.group(1) if de_canon_m else None))
+        check(en_canon_m is not None
+              and de_alts_v.get("en") == en_canon_m.group(1),
+              "German validator hreflang=\"en\" (%r) is not the English "
+              "validator's canonical (%r)"
+              % (de_alts_v.get("en"),
+                 en_canon_m.group(1) if en_canon_m else None))
+
+    # ---- (h3) NO ORPHAN HREFLANG ------------------------------------------
+    # A page with no counterpart in the other language must carry NO hreflang
+    # at all (an hreflang set that does not round-trip is worse than none).
+    # The German tree holds only {landing, walkthrough, validate}; licensing,
+    # compare, the rule hub and every per-rule page are English-only. Walk the
+    # WHOLE generated tree so a future page cannot quietly acquire one.
+    paired_pages = set()
+    for pth in (landing_path, de_path, walkthrough_path, de_walkthrough_path,
+                validate_path, de_validate_path):
+        paired_pages.add(os.path.realpath(pth))
+    with_alts = set()
+    for droot, _dirs, fnames in os.walk(WWW_DIR):
+        for fname in fnames:
+            if not fname.endswith(".html"):
+                continue
+            fpath = os.path.join(droot, fname)
+            if alt_re.search(open(fpath, encoding="utf-8").read()):
+                with_alts.add(os.path.realpath(fpath))
+    orphans = sorted(os.path.relpath(p, WWW_DIR)
+                     for p in with_alts - paired_pages)
+    check(not orphans,
+          "hreflang alternates on page(s) with no counterpart in the other "
+          "language: %r" % orphans)
+    missing = sorted(os.path.relpath(p, WWW_DIR)
+                     for p in paired_pages - with_alts
+                     if os.path.exists(p))
+    check(not missing,
+          "language-paired page(s) missing hreflang alternates: %r" % missing)
 
     # ---- (i) DETERMINISM (T-VHSITEDET.1): regenerate TWICE into two temp
     # output dirs -> equal file sets + byte-identical files; no path leakage.

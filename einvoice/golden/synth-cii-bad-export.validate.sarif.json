@@ -10,7 +10,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:TaxExemptionReason"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:ExemptionReason"
                 }
               ],
               "physicalLocation": {
@@ -24,7 +24,7 @@
             "text": "A VAT breakdown (BG-23) with an Export outside the EU (G) VAT category code (BT-118) shall have a VAT exemption reason code (BT-121), meaning 'Export outside the EU', or the VAT exemption reason text (BT-120) 'Export outside the EU'."
           },
           "partialFingerprints": {
-            "einvoice/v1": "4f8d6d77011cc2b9018ab789b470f76e8dc84ff1b433791d00bd255d2c5860f0"
+            "einvoice/v1": "42f840da61901579d7df288c52bd907c60700aed905c30ac92273f67789d5421"
           },
           "ruleId": "BR-G-10"
         }

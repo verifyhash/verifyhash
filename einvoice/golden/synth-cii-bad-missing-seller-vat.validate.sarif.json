@@ -10,7 +10,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:AccountingSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty/ram:ID"
                 }
               ],
               "physicalLocation": {
@@ -24,7 +24,7 @@
             "text": "In order for the buyer to automatically identify a supplier, the Seller identifier (BT-29), the Seller legal registration identifier (BT-30) and/or the Seller VAT identifier (BT-31) shall be present."
           },
           "partialFingerprints": {
-            "einvoice/v1": "086f97704f9a4aeb63b2a827d76e05455bfcc44e2fd20336759831e14537cd8f"
+            "einvoice/v1": "3c54d767d4ac4139d9ab86214aeec2f7d5b95198ef9aebbd8e8a2401552ed77b"
           },
           "ruleId": "BR-CO-26"
         },
@@ -35,7 +35,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:AccountingSupplierParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']"
                 }
               ],
               "physicalLocation": {
@@ -49,7 +49,7 @@
             "text": "An Invoice with a Standard rated (S) Invoice line (BT-151) shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
           },
           "partialFingerprints": {
-            "einvoice/v1": "413cf45a8672054262d84d43dab27472e666f2e03c3cc1acc06ec01296b647ce"
+            "einvoice/v1": "7c394fe227334f92074fa8bca752c8eb82d30b86acac9a84cf684a712e05d2b9"
           },
           "ruleId": "BR-S-02"
         },
@@ -60,7 +60,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:AllowanceCharge/cac:TaxCategory/cbc:ID"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeAllowanceCharge/ram:CategoryTradeTax/ram:CategoryCode"
                 }
               ],
               "physicalLocation": {
@@ -74,7 +74,7 @@
             "text": "An Invoice with a Standard rated (S) Document level allowance (BT-95) shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
           },
           "partialFingerprints": {
-            "einvoice/v1": "916b7eec258028ce798a4e2f43b063d248b512e64fe5f0b33f951a1e88ecf3b5"
+            "einvoice/v1": "4867dda65a86bb9fcde483f41c76f5cec70d1011e40269756ac3ac04678038b3"
           },
           "ruleId": "BR-S-03"
         },
@@ -85,7 +85,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:AllowanceCharge/cac:TaxCategory/cbc:ID"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeAllowanceCharge/ram:CategoryTradeTax/ram:CategoryCode"
                 }
               ],
               "physicalLocation": {
@@ -99,7 +99,7 @@
             "text": "An Invoice with a Standard rated (S) Document level charge (BT-102) shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
           },
           "partialFingerprints": {
-            "einvoice/v1": "8fe7c7713fca1d3c95b0752c510d39ff42af0a2403825d15c2f8d26866df5dce"
+            "einvoice/v1": "4cc587ab59bc61f3c6d1a5d422a325509a593bf50b462d1c62fe6db8c38f84bd"
           },
           "ruleId": "BR-S-04"
         }

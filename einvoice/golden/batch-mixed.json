@@ -66,14 +66,15 @@
           "rule": "BR-05",
           "severity": "fatal",
           "message": "An Invoice shall have an Invoice currency code (BT-5).",
-          "field": "cbc:DocumentCurrencyCode",
+          "field": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:InvoiceCurrencyCode",
           "title": "An Invoice shall have an Invoice currency code (BT-5).",
           "fix_hint": "Add the required element at `cbc:DocumentCurrencyCode`: An Invoice shall have an Invoice currency code (BT-5).",
           "terms": [
             "BT-5"
           ],
           "location": "cbc:DocumentCurrencyCode",
-          "element": "cbc:DocumentCurrencyCode"
+          "element": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:InvoiceCurrencyCode",
+          "insertion_point_line": 591
         }
       ],
       "syntax_bindings": [],

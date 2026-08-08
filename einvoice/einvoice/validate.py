@@ -27,6 +27,7 @@ import re
 import typing
 import xml.etree.ElementTree as ET
 
+from . import cii_locations as _cii_locations
 from . import parser as _parser
 from . import parser_cii as _parser_cii
 from . import remediation as _remediation
@@ -361,7 +362,19 @@ def cii_violations(root: ET.Element, profile: str = "en16931") -> list:
                   if v is not None]
     if profile == "xrechnung":
         violations.extend(_rules_xr.evaluate_cii(inv))
-    return violations
+    # The syntax-aware breadcrumb pass. The rules are syntax-AGNOSTIC by
+    # design — one rule function grades either syntax — so their ``element``
+    # strings are authored once, in UBL. On a CrossIndustryInvoice a
+    # ``cbc:``/``cac:`` path names an element that CANNOT EXIST, which sends a
+    # Factur-X/ZUGFeRD reader hunting for something that was never in their
+    # file. Here — the one place the document's syntax is known and the
+    # findings are in scope — each such breadcrumb is re-pointed at the CII
+    # location the CII parser actually walks (see
+    # :mod:`einvoice.cii_locations`). Verdict, rule id, severity, message and
+    # every substituted value are untouched; only the pointer moves. It runs
+    # inside this function, not in :func:`validate_root`, so EVERY surface that
+    # grades CII through this seam is corrected, not just the raw-XML one.
+    return _cii_locations.translate_violations(violations)
 
 
 def validate_root(root: ET.Element, profile: str = "en16931") -> Result:

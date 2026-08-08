@@ -9,7 +9,7 @@
   </testsuite>
   <testsuite name="c-unsupported.xml" tests="1" failures="1" errors="0">
     <testcase name="BR-05" classname="en16931">
-      <failure message="An Invoice shall have an Invoice currency code (BT-5).">fatal: cbc:DocumentCurrencyCode</failure>
+      <failure message="An Invoice shall have an Invoice currency code (BT-5).">fatal: rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:InvoiceCurrencyCode (insertion point c-unsupported.xml:591)</failure>
     </testcase>
   </testsuite>
 </testsuites>

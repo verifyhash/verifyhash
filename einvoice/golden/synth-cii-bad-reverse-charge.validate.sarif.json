@@ -10,7 +10,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory/cbc:TaxExemptionReason"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:ExemptionReason"
                 }
               ],
               "physicalLocation": {
@@ -24,7 +24,7 @@
             "text": "A VAT breakdown (BG-23) with a Reverse charge (AE) VAT category code (BT-118) shall have a VAT exemption reason code (BT-121), meaning 'Reverse charge', or the VAT exemption reason text (BT-120) 'Reverse charge'."
           },
           "partialFingerprints": {
-            "einvoice/v1": "71e84807d20c7a7e79a06b833491fdd0d6b31c3b11f78aab85db936c8a8f47e7"
+            "einvoice/v1": "f0543c6876453a025865f860c6f1b438efc7ac7ab5bce77155b839cd68e87a20"
           },
           "ruleId": "BR-AE-10"
         }

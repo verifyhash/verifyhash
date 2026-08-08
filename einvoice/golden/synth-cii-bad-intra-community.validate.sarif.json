@@ -10,7 +10,7 @@
               "logicalLocations": [
                 {
                   "kind": "member",
-                  "name": "cac:AccountingSupplierParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"
+                  "name": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty/ram:SpecifiedTaxRegistration/ram:ID[@schemeID='VA']"
                 }
               ],
               "physicalLocation": {
@@ -24,7 +24,7 @@
             "text": "An Invoice with an Intra-community supply (K) Invoice line (BT-151) shall contain the Seller VAT Identifier (BT-31) or the Seller tax representative VAT identifier (BT-63) AND the Buyer VAT identifier (BT-48)."
           },
           "partialFingerprints": {
-            "einvoice/v1": "8f02d4e0564088683945d11cdb2c3094bd8636a500370f630cdf1f5c26c1a875"
+            "einvoice/v1": "83b5c4c2b8bd5859433ec3a75b79a7173dd021144e835a364f6271a165dfb025"
           },
           "ruleId": "BR-IC-02"
         }

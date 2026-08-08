@@ -3831,5 +3831,107 @@ class ObjectRefNoteSubjectCodeListsCii(unittest.TestCase):
         self.assertFalse(self._objref_fired(r))
 
 
+class CiiFindingsNeverNameAUblElement(unittest.TestCase):
+    """A CII finding must never point at a ``cbc:``/``cac:`` element.
+
+    The rule functions are syntax-AGNOSTIC on purpose — the class above proves
+    exactly that — so their ``Violation.element`` breadcrumbs were authored once,
+    in UBL. Fed a ``CrossIndustryInvoice`` those strings named an element that
+    CANNOT EXIST: a Factur-X / ZUGFeRD reader was told to go fix
+    ``cbc:DocumentCurrencyCode`` in a document with no ``cbc:`` namespace in it
+    at all. ``einvoice.cii_locations`` re-points each breadcrumb at the CII
+    location, applied at the one CII evaluation seam
+    (``einvoice.validate.cii_violations``).
+
+    This is the INVARIANT that keeps it true as rules are added: a new rule may
+    ship whatever UBL breadcrumb its UBL binding needs, but the moment it fires
+    on a CII document with an untranslated one, this fails and names it. It is a
+    corpus sweep, not a spot check, because a per-rule assertion would only
+    cover the rules someone remembered.
+    """
+
+    #: Measured 2026-08-08 over the whole tree (1256 CII documents, both
+    #: profiles): 25 distinct UBL-shaped breadcrumbs leaked before the fix, 0
+    #: after. The sweep below is the fast subset (fixtures/*_cii.xml plus the
+    #: synthetic CII corpus) and runs in about 4 seconds.
+    def _cii_documents(self):
+        import glob
+        paths = sorted(glob.glob(os.path.join(HERE, "fixtures", "*_cii.xml")))
+        paths += sorted(glob.glob(os.path.join(
+            HERE, "corpus", "synthetic", "synth-cii-*.xml")))
+        paths.append(GOOD)
+        return paths
+
+    def test_no_cii_finding_reports_a_ubl_path(self):
+        from einvoice import cii_locations, parser, validate
+        paths = self._cii_documents()
+        self.assertGreater(len(paths), 100,
+                           "the CII corpus sweep found almost nothing to walk")
+        leaks = {}
+        for path in paths:
+            root = parser.parse_file(path)
+            self.assertEqual(parser._localname(root.tag),
+                             "CrossIndustryInvoice", path)
+            for profile in ("en16931", "xrechnung"):
+                for v in validate.validate_root(root, profile).violations:
+                    if cii_locations.is_ubl_shaped(v.element):
+                        leaks.setdefault(
+                            (v.rule_id, v.element), os.path.basename(path))
+        self.assertEqual(
+            leaks, {},
+            "these findings on a CII document name a UBL element that cannot "
+            "exist there — add the (rule -> CII location) entry to "
+            "einvoice.cii_locations.CII_ELEMENT_MAP, derived from the ram:/rsm: "
+            "path einvoice.parser_cii.build_model actually walks:\n  "
+            + "\n  ".join("%s %s (e.g. %s)" % (rid, el, fn)
+                          for (rid, el), fn in sorted(leaks.items())))
+
+    def test_every_mapped_cii_location_is_cii_shaped(self):
+        """The table itself may never answer with UBL, or with nothing."""
+        from einvoice import cii_locations
+        for ubl, cii in cii_locations.CII_ELEMENT_MAP.items():
+            self.assertTrue(cii_locations.is_ubl_shaped(ubl),
+                            "%r is not a UBL path, so it needs no entry" % ubl)
+            self.assertFalse(cii_locations.is_ubl_shaped(cii),
+                             "%r -> %r still names a UBL element" % (ubl, cii))
+            self.assertTrue(cii.strip(), "%r maps to an empty location" % ubl)
+            self.assertRegex(
+                cii, r"(^|/)(ram|rsm):",
+                "%r -> %r is not a CII (ram:/rsm:) path" % (ubl, cii))
+
+    def test_line_scoped_breadcrumb_keeps_its_line_label(self):
+        """BR-23 arrives as "<CII line label>/<UBL tail>"; only the tail moves."""
+        from einvoice import cii_locations
+        label = "ram:IncludedSupplyChainTradeLineItem[1] id='1'"
+        got = cii_locations.translate(
+            label + "/cbc:InvoicedQuantity/@unitCode", "BR-23")
+        self.assertEqual(
+            got,
+            label + "/ram:SpecifiedLineTradeDelivery/ram:BilledQuantity"
+                    "/@unitCode")
+
+    def test_untranslatable_breadcrumb_falls_back_to_the_business_term(self):
+        """No entry -> the CONCEPT, never a UBL path and never an invented one.
+
+        ``cbc:PaymentDueDate`` has no entry (no rule has ever emitted it on a
+        CII document); the honest answer is BR-05's business term, not a guess
+        at where it would live in CII.
+        """
+        from einvoice import cii_locations
+        got = cii_locations.translate("cbc:PaymentDueDate", "BR-05")
+        self.assertEqual(got, "BT-5")
+        self.assertFalse(cii_locations.is_ubl_shaped(got))
+        # A rule the catalog carries no terms for degrades to the engine's
+        # existing "position unknown" state — still never a UBL path.
+        self.assertEqual(
+            cii_locations.translate("cbc:PaymentDueDate", "BR-NOSUCHRULE"), "")
+
+    def test_a_cii_shaped_breadcrumb_is_passed_through_untouched(self):
+        from einvoice import cii_locations
+        for already_ok in ("ram:SubjectCode", "", None):
+            self.assertEqual(
+                cii_locations.translate(already_ok, "BR-CL-08"), already_ok)
+
+
 if __name__ == "__main__":
     unittest.main()

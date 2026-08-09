@@ -122,6 +122,7 @@ pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: .5rem;
 <pre><code>python3 -m pip install verifyhash-einvoice
 einvoice validate --profile xrechnung invoice.xml</code></pre>
 <p>Every command below is that same console script. The two invoice files it is pointed at (<code>examples/01-missing-fields/broken.xml</code> and <code>examples/01-missing-fields/fixed.xml</code>) live in the <strong>repository checkout</strong> — the PyPI wheel deliberately ships only the <code>einvoice</code> package, not the examples — so clone the repository if you want to run these exact paths, and run the commands from its <code>einvoice/</code> directory. Against an invoice of your own, every command works unchanged straight from the pip install.</p>
+<p>You do not have to clone anything to get as far as a real failure report, though. Step 1 below prints the broken invoice in full: save that block to a file of your own and run step 2 against your own filename.</p>
 <section class="step">
 <h2>1. The broken invoice</h2>
 <p>A supplier exported this UBL invoice, but two mandatory items are missing: the <strong>Buyer reference</strong> (<code>BT-10</code>, the <em>Leitweg-ID</em> routing id a German public buyer requires) and the <strong>SELLER CONTACT</strong> group (<code>BG-6</code>, a <code>cac:Contact</code> under the supplier party). Everything else is a byte-for-byte copy of a valid KoSIT test document, so these two omissions are the <em>only</em> reason it fails. The full file is <code>examples/01-missing-fields/broken.xml</code> in the repository checkout:</p>
@@ -280,11 +281,14 @@ einvoice validate --profile xrechnung invoice.xml</code></pre>
     &lt;/cac:InvoiceLine&gt;
 &lt;/ubl:Invoice&gt;
 </pre>
+<p><strong>Working from the pip install alone?</strong> Select that whole block, save it as a file of your own — call it whatever you like, say <code>broken-invoice.xml</code>, in any directory — and use that filename wherever step 2 says <code>examples/01-missing-fields/broken.xml</code>. Neither the directory nor the filename is part of any rule: the checker reads the document, not where it is kept, so you get the same report shown in step 3.</p>
 </section>
 <section class="step">
 <h2>2. Run the checker (this is your CI gate)</h2>
 <p>Point the console script at the invoice (paths relative to the <code>einvoice/</code> directory of the repository checkout). In a CI pipeline this is the command whose non-zero exit fails the build:</p>
 <pre>$ einvoice validate --profile xrechnung examples/01-missing-fields/broken.xml</pre>
+<p>Saved the block from step 1 under a name of your own instead? Then point the same command at that name — everything after the flags is just a path, so this is the whole command a pip-install reader types:</p>
+<pre>$ einvoice validate --profile xrechnung broken-invoice.xml</pre>
 <p><code>--profile xrechnung</code> is not optional here: the console script defaults to <code>--profile en16931</code> (the European core rule set), and under that profile this file <em>passes</em> — both missing fields are German <code>BR-DE-*</code> requirements. The command exits <strong>1</strong> and prints a human verdict: <code>FAIL:</code> with the <em>first</em> fatal rule id, its message and its offending element, then two lookup lines &mdash; <code>how to fix: einvoice --explain BR-DE-2</code> and the <code>rule page:</code> URL for that same rule on this site. Both are built from the rule the run actually hit, and the page line appears only for rules the shipped remediation catalogue covers. For the whole finding list — what CI wants to archive — ask for JSON:</p>
 <pre>$ einvoice validate --profile xrechnung --format json examples/01-missing-fields/broken.xml</pre>
 <p>Same exit code, every finding in one array. Only <code>fatal</code> findings make an invoice invalid (mirroring the official Schematron <code>flag</code> semantics); <code>warning</code> and <code>information</code> findings are advisory and do not fail the build.</p>

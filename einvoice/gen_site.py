@@ -4322,6 +4322,16 @@ def render_walkthrough(catalog):
       "from its <code>einvoice/</code> directory. Against an invoice of your "
       "own, every command works unchanged straight from the pip install.</p>"
       % (_h(EX_REL), _h(EX_REL)))
+    # A pip-install-only reader must be able to finish the checker step with
+    # nothing but this page: step 1 prints broken.xml IN FULL, so the reader
+    # saves that block under a name of their own and step 2 shows the same
+    # command against that name. No download link, no new URL — the file the
+    # reader needs is already on the page. (Deliberately scoped to step 2:
+    # steps 4-5 still use the checkout's fixed.xml.)
+    w("<p>You do not have to clone anything to get as far as a real failure "
+      "report, though. Step 1 below prints the broken invoice in full: save "
+      "that block to a file of your own and run step 2 against your own "
+      "filename.</p>")
 
     # ---- Step 1: the broken invoice ---------------------------------------
     w('<section class="step">')
@@ -4336,6 +4346,13 @@ def render_walkthrough(catalog):
       "The full file is <code>%s/broken.xml</code> in the repository "
       "checkout:</p>" % _h(EX_REL))
     w("<pre>%s</pre>" % _h(broken_xml))
+    w("<p><strong>Working from the pip install alone?</strong> Select that "
+      "whole block, save it as a file of your own — call it whatever you "
+      "like, say <code>broken-invoice.xml</code>, in any directory — and use "
+      "that filename wherever step 2 says "
+      "<code>%s/broken.xml</code>. Neither the directory nor the filename is "
+      "part of any rule: the checker reads the document, not where it is "
+      "kept, so you get the same report shown in step 3.</p>" % _h(EX_REL))
     w("</section>")
 
     # ---- Step 2: run the checker (the CI gate) ----------------------------
@@ -4346,6 +4363,11 @@ def render_walkthrough(catalog):
       "pipeline this is the command whose non-zero exit fails the build:</p>")
     w("<pre>$ einvoice validate --profile xrechnung %s/broken.xml</pre>"
       % _h(EX_REL))
+    w("<p>Saved the block from step 1 under a name of your own instead? Then "
+      "point the same command at that name — everything after the flags is "
+      "just a path, so this is the whole command a pip-install reader "
+      "types:</p>")
+    w("<pre>$ einvoice validate --profile xrechnung broken-invoice.xml</pre>")
     w("<p><code>--profile xrechnung</code> is not optional here: the console "
       "script defaults to <code>--profile en16931</code> (the European core "
       "rule set), and under that profile this file <em>passes</em> — both "
@@ -4611,6 +4633,13 @@ def render_de_walkthrough(catalog):
       "<code>einvoice/</code> aus. Auf eine eigene Rechnung angewandt "
       "funktioniert jeder Befehl unver&auml;ndert direkt nach der "
       "pip-Installation.</p>" % (_h(EX_REL), _h(EX_REL)))
+    # Parity with the English page: the pip-install-only reader is told that
+    # step 1 prints the invoice in full and can be saved under a name of their
+    # own. Same three placements, same scope (step 2 only).
+    w("<p>Bis zu einem echten Fehlerbericht m&uuml;ssen Sie daf&uuml;r aber "
+      "nichts klonen: Schritt 1 druckt die kaputte Rechnung vollst&auml;ndig "
+      "ab &mdash; speichern Sie diesen Block in eine eigene Datei und "
+      "f&uuml;hren Sie Schritt 2 gegen Ihren eigenen Dateinamen aus.</p>")
 
     # ---- Schritt 1: die kaputte Rechnung ----------------------------------
     w('<section class="step">')
@@ -4627,6 +4656,15 @@ def render_de_walkthrough(catalog):
       "<code>%s/broken.xml</code> aus dem Repository-Checkout:</p>"
       % _h(EX_REL))
     w("<pre>%s</pre>" % _h(broken_xml))
+    w("<p><strong>Sie haben nur die pip-Installation zur Hand?</strong> "
+      "Markieren Sie den gesamten Block, speichern Sie ihn als eigene Datei "
+      "&mdash; der Name ist frei w&auml;hlbar, etwa "
+      "<code>broken-invoice.xml</code>, in einem beliebigen Verzeichnis "
+      "&mdash; und verwenden Sie diesen Dateinamen &uuml;berall dort, wo "
+      "Schritt 2 <code>%s/broken.xml</code> schreibt. Weder Verzeichnis noch "
+      "Dateiname sind Teil einer Regel: der Pr&uuml;fer liest das Dokument, "
+      "nicht seinen Ablageort &mdash; Sie erhalten denselben Bericht wie in "
+      "Schritt 3.</p>" % _h(EX_REL))
     w("</section>")
 
     # ---- Schritt 2: den Pruefer laufen lassen (das CI-Gate) ---------------
@@ -4638,6 +4676,11 @@ def render_de_walkthrough(catalog):
       "den Build fehlschlagen l&auml;sst:</p>")
     w("<pre>$ einvoice validate --profile xrechnung %s/broken.xml</pre>"
       % _h(EX_REL))
+    w("<p>Sie haben den Block aus Schritt 1 stattdessen unter einem eigenen "
+      "Namen gespeichert? Dann richten Sie denselben Befehl auf diesen Namen "
+      "&mdash; alles nach den Optionen ist nur ein Pfad, und das ist der "
+      "vollst&auml;ndige Befehl f&uuml;r eine reine pip-Installation:</p>")
+    w("<pre>$ einvoice validate --profile xrechnung broken-invoice.xml</pre>")
     w("<p><code>--profile xrechnung</code> ist hier nicht optional: das "
       "Kommandozeilenwerkzeug arbeitet standardm&auml;&szlig;ig mit "
       "<code>--profile en16931</code> (dem europ&auml;ischen Kernregelsatz), "

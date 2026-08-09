@@ -87,7 +87,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DE-17 — BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877.", "alternativeHeadline": "Mit dem Element \"Invoice type code\" (BT-3) sollen ausschließlich folgende Codes aus der Codeliste UNTDID 1001 übermittelt werden: 326 (Partial invoice), 380 (Commercial invoice), 384 (Corrected invoice), 389 (Self-billed invoice) und 381 (Credit note),875 (Partial construction invoice), 876 (Partial final construction invoice), 877 (Final construction invoice).", "identifier": "BR-DE-17", "about": {"@type": "Thing", "name": "BR-DE-17"}, "description": "BR-DE-17 (EN 16931 / XRechnung rule): BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877. Fix: Correct `cbc:InvoiceTypeCode` so that BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877.", "articleBody": "Correct `cbc:InvoiceTypeCode` so that BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877.", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -100,13 +106,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877.</dd>
 <dt>Business terms</dt><dd class="terms"><code>BT-3</code></dd>
-<dt>Location</dt><dd><code>cbc:InvoiceTypeCode</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cbc:InvoiceTypeCode</code></dd>
 <dt>Fix</dt><dd>Correct `cbc:InvoiceTypeCode` so that BT-3 should be one of 326, 380, 384, 389, 381, 875, 876, 877.</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie `cbc:InvoiceTypeCode`, sodass gilt: Mit dem Element &quot;Invoice type code&quot; (BT-3) sollen ausschließlich folgende Codes aus der Codeliste UNTDID 1001 übermittelt werden: 326 (Partial invoice), 380 (Commercial invoice), 384 (Corrected invoice), 389 (Self-billed invoice) und 381 (Credit note),875 (Partial construction invoice), 876 (Partial final construction invoice), 877 (Final construction invoice).</dd>
 <dt>Severity</dt><dd><span class="sev">warning</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">Mit dem Element &quot;Invoice type code&quot; (BT-3) sollen ausschließlich folgende Codes aus der Codeliste UNTDID 1001 übermittelt werden: 326 (Partial invoice), 380 (Commercial invoice), 384 (Corrected invoice), 389 (Self-billed invoice) und 381 (Credit note),875 (Partial construction invoice), 876 (Partial final construction invoice), 877 (Final construction invoice).</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

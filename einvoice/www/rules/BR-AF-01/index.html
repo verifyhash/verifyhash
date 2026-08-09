@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-AF-01 — IGIC (L) items and the VAT breakdown (BG-23) must agree.", "alternativeHeadline": "Enthält eine Rechnung eine Rechnungsposition (BG-25), einen Nachlass auf Dokumentenebene (BG-20) oder einen Zuschlag auf Dokumentenebene (BG-21), bei der bzw. dem der Code der Umsatzsteuerkategorie (BT-151, BT-95 oder BT-102) „IGIC (Kanarische Inseln)“ lautet, so muss die Rechnung in der UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mindestens einen Code der Umsatzsteuerkategorie (BT-118) mit dem Wert „IGIC (Kanarische Inseln)“ enthalten.", "identifier": "BR-AF-01", "about": {"@type": "Thing", "name": "BR-AF-01"}, "description": "BR-AF-01 (EN 16931 / XRechnung rule): IGIC (L) items and the VAT breakdown (BG-23) must agree. Fix: Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='L']` so that An Invoice that contains an Invoice line (BG-25), a Document level allowance (BG-20) or a Document level", "articleBody": "Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='L']` so that An Invoice that contains an Invoice line (BG-25), a Document level allowance (BG-20) or a Document level charge (BG-21) where the VAT category code (BT-151, BT-95 or BT-102) is \"IGIC\" shall contain in the VAT breakdown (BG-23) at least one VAT category code (BT-118) equal with \"IGIC\".", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>An Invoice that contains an Invoice line (BG-25), a Document level allowance (BG-20) or a Document level charge (BG-21) where the VAT category code (BT-151, BT-95 or BT-102) is &quot;IGIC&quot; shall contain in the VAT breakdown (BG-23) at least one VAT category code (BT-118) equal with &quot;IGIC&quot;.</dd>
 <dt>Business terms</dt><dd class="terms"><code>BG-20</code> <code>BG-21</code> <code>BG-23</code> <code>BG-25</code> <code>BT-95</code> <code>BT-102</code> <code>BT-118</code> <code>BT-151</code></dd>
-<dt>Location</dt><dd><code>cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID=&#x27;L&#x27;]</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID=&#x27;L&#x27;]</code></dd>
 <dt>Fix</dt><dd>Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID=&#x27;L&#x27;]` so that An Invoice that contains an Invoice line (BG-25), a Document level allowance (BG-20) or a Document level charge (BG-21) where the VAT category code (BT-151, BT-95 or BT-102) is &quot;IGIC&quot; shall contain in the VAT breakdown (BG-23) at least one VAT category code (BT-118) equal with &quot;IGIC&quot;.</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Ergänzen Sie das erforderliche Element bei `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID=&#x27;L&#x27;]`: Enthält eine Rechnung eine Rechnungsposition (BG-25), einen Nachlass auf Dokumentenebene (BG-20) oder einen Zuschlag auf Dokumentenebene (BG-21), bei der bzw. dem der Code der Umsatzsteuerkategorie (BT-151, BT-95 oder BT-102) „IGIC (Kanarische Inseln)“ lautet, so muss die Rechnung in der UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mindestens einen Code der Umsatzsteuerkategorie (BT-118) mit dem Wert „IGIC (Kanarische Inseln)“ enthalten.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>en16931-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">An Invoice that contains an Invoice line (BG-25), a Document level allowance (BG-20) or a Document level charge (BG-21) where the VAT category code (BT-151, BT-95 or BT-102) is &quot;IGIC&quot; shall contain in the VAT breakdown (BG-23) at least one VAT category code (BT-118) equal with &quot;IGIC&quot;.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official CEN EN 16931 1.3.16 Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

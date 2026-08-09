@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DE-27 — BT-42 should contain at least three digits. Evaluated per seller Contact; an ABSENT telephone normalizes to '' and fires too.", "alternativeHeadline": "In BT-42 sollen mindestens drei Ziffern enthalten sein.", "identifier": "BR-DE-27", "about": {"@type": "Thing", "name": "BR-DE-27"}, "description": "BR-DE-27 (EN 16931 / XRechnung rule): BT-42 should contain at least three digits. Evaluated per seller Contact; an ABSENT telephone normalizes to '' and fires too. Fix: Correct `/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact` so that BT-42 should contain at least three digits. Evalua", "articleBody": "Correct `/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact` so that BT-42 should contain at least three digits. Evaluated per seller Contact; an ABSENT telephone normalizes to '' and fires too.", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>BT-42 should contain at least three digits. Evaluated per seller Contact; an ABSENT telephone normalizes to &#x27;&#x27; and fires too.</dd>
 <dt>Business terms</dt><dd class="terms"><code>BT-42</code></dd>
-<dt>Location</dt><dd><code>/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact</code></dd>
 <dt>Fix</dt><dd>Correct `/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact` so that BT-42 should contain at least three digits. Evaluated per seller Contact; an ABSENT telephone normalizes to &#x27;&#x27; and fires too.</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie `/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:Contact`, sodass gilt: In BT-42 sollen mindestens drei Ziffern enthalten sein.</dd>
 <dt>Severity</dt><dd><span class="sev">warning</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">In BT-42 sollen mindestens drei Ziffern enthalten sein.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

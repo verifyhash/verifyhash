@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-AE-10 — A VAT breakdown (BG-23) with a Reverse charge (AE) VAT category code (BT-118) SHALL have a VAT exemption reason code (BT-121) meaning 'Reverse charge' or the reason text (BT-120) 'Reverse charge' — the presence-required shape shared with BR-E-10.", "alternativeHeadline": "Eine UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mit dem Code der Umsatzsteuerkategorie (BT-118) „Umkehrung der Steuerschuldnerschaft (Reverse Charge)“ muss einen Code für den Grund der Umsatzsteuerbefreiung (BT-121) mit der Bedeutung „Reverse charge“ oder den Text für den Grund der Umsatzsteuerbefreiung (BT-120) „Reverse charge“ (oder den entsprechenden Standardtext in einer anderen Sprache) enthalten.", "identifier": "BR-AE-10", "about": {"@type": "Thing", "name": "BR-AE-10"}, "description": "BR-AE-10 (EN 16931 / XRechnung rule): A VAT breakdown (BG-23) with a Reverse charge (AE) VAT category code (BT-118) SHALL have a VAT exemption reason code (BT-121) meaning 'Reverse charge' or the reason text (BT-120) 'Reverse charge' — the presence-required shape shared with BR-E-10. Fix: Add the re", "articleBody": "Add the required element at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = 'AE'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']`: A VAT breakdown (BG-23) with VAT Category code (BT-118) \"Reverse charge\" shall have a VAT exemption reason code (BT-121), meaning \"Reverse charge\" or the VAT exemption reason text (BT-120) \"Reverse charge\" (or the equivalent standard text in another language).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;Reverse charge&quot; shall have a VAT exemption reason code (BT-121), meaning &quot;Reverse charge&quot; or the VAT exemption reason text (BT-120) &quot;Reverse charge&quot; (or the equivalent standard text in another language).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BG-23</code> <code>BT-118</code> <code>BT-120</code> <code>BT-121</code></dd>
-<dt>Location</dt><dd><code>/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;AE&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;AE&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]</code></dd>
 <dt>Fix</dt><dd>Add the required element at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;AE&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]`: A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;Reverse charge&quot; shall have a VAT exemption reason code (BT-121), meaning &quot;Reverse charge&quot; or the VAT exemption reason text (BT-120) &quot;Reverse charge&quot; (or the equivalent standard text in another language).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Ergänzen Sie das erforderliche Element bei `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;AE&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]`: Eine UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mit dem Code der Umsatzsteuerkategorie (BT-118) „Umkehrung der Steuerschuldnerschaft (Reverse Charge)“ muss einen Code für den Grund der Umsatzsteuerbefreiung (BT-121) mit der Bedeutung „Reverse charge“ oder den Text für den Grund der Umsatzsteuerbefreiung (BT-120) „Reverse charge“ (oder den entsprechenden Standardtext in einer anderen Sprache) enthalten.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>en16931-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;Reverse charge&quot; shall have a VAT exemption reason code (BT-121), meaning &quot;Reverse charge&quot; or the VAT exemption reason text (BT-120) &quot;Reverse charge&quot; (or the equivalent standard text in another language).</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official CEN EN 16931 1.3.16 Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

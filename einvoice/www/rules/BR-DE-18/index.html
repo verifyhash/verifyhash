@@ -87,7 +87,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DE-18 — Skonto (cash-discount) lines in Payment terms (BT-20).", "alternativeHeadline": "Skonto Zeilen in müssen diesem regulärem Ausdruck entsprechen: . Die Informationen zur Gewährung von Skonto müssen wie folgt im Element \"Payment terms\" (BT-20) übermittelt werden: Anzugeben ist im ersten Segment \"SKONTO\", im zweiten \"TAGE=n\", im dritten \"PROZENT=n\". Prozentzahlen sind ohne Vorzeichen sowie mit Punkt getrennt von zwei Nachkommastellen anzugeben. Liegt dem zu berechnenden Betrag nicht BT-115, \"fälliger Betrag\" zugrunde, sondern nur ein Teil des fälligen Betrags der Rechnung, ist der Grundwert zur Berechnung von Skonto als viertes Segment \"BASISBETRAG=n\" gemäß dem semantischen Datentypen Amount anzugeben. Jeder Eintrag beginnt mit einer #, die Segmente sind mit einer # getrennt und eine Zeile schließt mit einer # ab. Am Ende einer vollständigen Skontoangabe muss ein XML-konformer Zeilenumbruch folgen. Alle Angaben zur Gewährung von Skonto müssen in Großbuchstaben gemacht werden. Zusätzliches Whitespace (Leerzeichen, Tabulatoren oder Zeilenumbrüche) ist nicht zulässig. Andere Zeichen oder Texte als in den oberen Vorgaben genannt sind nicht zulässig.", "identifier": "BR-DE-18", "about": {"@type": "Thing", "name": "BR-DE-18"}, "description": "BR-DE-18 (EN 16931 / XRechnung rule): Skonto (cash-discount) lines in Payment terms (BT-20). Fix: Correct `cac:PaymentTerms/cbc:Note` so that Skonto (cash-discount) lines in Payment terms (BT-20).", "articleBody": "Correct `cac:PaymentTerms/cbc:Note` so that Skonto (cash-discount) lines in Payment terms (BT-20).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -100,13 +106,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>Skonto (cash-discount) lines in Payment terms (BT-20).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BT-20</code> <code>BT-115</code></dd>
-<dt>Location</dt><dd><code>cac:PaymentTerms/cbc:Note</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cac:PaymentTerms/cbc:Note</code></dd>
 <dt>Fix</dt><dd>Correct `cac:PaymentTerms/cbc:Note` so that Skonto (cash-discount) lines in Payment terms (BT-20).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie `cac:PaymentTerms/cbc:Note`, sodass gilt: Skonto Zeilen in müssen diesem regulärem Ausdruck entsprechen: . Die Informationen zur Gewährung von Skonto müssen wie folgt im Element &quot;Payment terms&quot; (BT-20) übermittelt werden: Anzugeben ist im ersten Segment &quot;SKONTO&quot;, im zweiten &quot;TAGE=n&quot;, im dritten &quot;PROZENT=n&quot;. Prozentzahlen sind ohne Vorzeichen sowie mit Punkt getrennt von zwei Nachkommastellen anzugeben. Liegt dem zu berechnenden Betrag nicht BT-115, &quot;fälliger Betrag&quot; zugrunde, sondern nur ein Teil des fälligen Betrags der Rechnung, ist der Grundwert zur Berechnung von Skonto als viertes Segment &quot;BASISBETRAG=n&quot; gemäß dem semantischen Datentypen Amount anzugeben. Jeder Eintrag beginnt mit einer #, die Segmente sind mit einer # getrennt und eine Zeile schließt mit einer # ab. Am Ende einer vollständigen Skontoangabe muss ein XML-konformer Zeilenumbruch folgen. Alle Angaben zur Gewährung von Skonto müssen in Großbuchstaben gemacht werden. Zusätzliches Whitespace (Leerzeichen, Tabulatoren oder Zeilenumbrüche) ist nicht zulässig. Andere Zeichen oder Texte als in den oberen Vorgaben genannt sind nicht zulässig.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">Skonto Zeilen in müssen diesem regulärem Ausdruck entsprechen: . Die Informationen zur Gewährung von Skonto müssen wie folgt im Element &quot;Payment terms&quot; (BT-20) übermittelt werden: Anzugeben ist im ersten Segment &quot;SKONTO&quot;, im zweiten &quot;TAGE=n&quot;, im dritten &quot;PROZENT=n&quot;. Prozentzahlen sind ohne Vorzeichen sowie mit Punkt getrennt von zwei Nachkommastellen anzugeben. Liegt dem zu berechnenden Betrag nicht BT-115, &quot;fälliger Betrag&quot; zugrunde, sondern nur ein Teil des fälligen Betrags der Rechnung, ist der Grundwert zur Berechnung von Skonto als viertes Segment &quot;BASISBETRAG=n&quot; gemäß dem semantischen Datentypen Amount anzugeben. Jeder Eintrag beginnt mit einer #, die Segmente sind mit einer # getrennt und eine Zeile schließt mit einer # ab. Am Ende einer vollständigen Skontoangabe muss ein XML-konformer Zeilenumbruch folgen. Alle Angaben zur Gewährung von Skonto müssen in Großbuchstaben gemacht werden. Zusätzliches Whitespace (Leerzeichen, Tabulatoren oder Zeilenumbrüche) ist nicht zulässig. Andere Zeichen oder Texte als in den oberen Vorgaben genannt sind nicht zulässig.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

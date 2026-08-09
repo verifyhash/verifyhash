@@ -778,6 +778,175 @@ _DE_NOTE = {
 _DE_TOKEN = {"kosit": "Amtlicher KoSIT-Text", "translation": "Übersetzung"}
 
 
+# ---------------------------------------------------------------------------
+# PER-RULE SYNTAX BINDING (T-VHRULE.1)
+# ---------------------------------------------------------------------------
+#
+# THE GAP THIS CLOSES. XRechnung has two official syntaxes. A rule page used to
+# answer "does this rule apply to MY invoice?" for exactly one of them, silently:
+# it published a Location hint that is a UBL path on 294 of the 297 rules and
+# never named a syntax at all, so a developer holding a ZUGFeRD / Factur-X
+# (UN/CEFACT CII) document could not tell whether the rule was theirs.
+#
+# WHERE THE ANSWER COMES FROM — AND WHERE IT DOES NOT. ``remediation_catalog``
+# .json, the catalog every rule page renders from, has NO syntax field. The
+# generated, committed export ``einvoice/export/rules.json`` (built by
+# gen_export.py from coverage_matrix.json, which in turn is built from the
+# vendored official Schematron artifacts) does: per rule ``syntax`` ("both" /
+# "ubl" / "cii") and ``bindings`` carrying, per syntax, the ``suite`` and
+# ``version`` of the artifact the binding is differentially proven against.
+# That export is joined here on rule id. NOTHING per-syntax is synthesised:
+# there is no per-rule CII XPath anywhere in this repository, so the pages say
+# so in words instead of inventing one.
+EXPORT_RULES_JSON = os.path.join(HERE, "export", "rules.json")
+
+
+def _load_export_rules():
+    """Map ``rule_id -> export entry`` from the committed export/rules.json."""
+    with open(EXPORT_RULES_JSON, "r", encoding="utf-8") as fh:
+        doc = json.load(fh)
+    return {r["id"]: r for r in doc.get("rules", [])}
+
+
+# Loaded once: a pure read of a committed generated file, so render_page()
+# stays deterministic (test_site.py regenerates every page in memory and
+# asserts byte equality with the tree).
+_EXPORT_RULES = _load_export_rules()
+
+# HOW THE TWO SYNTAXES ARE SPELLED ON A RULE PAGE, AND WHY THE HYPHENS.
+# The site's comparison page names them "UBL 2.1 Invoice / CreditNote" and
+# "UN/CEFACT CII"; these pages join the words with hyphens instead, and that is
+# a deliberate, load-bearing choice rather than a typo:
+#
+#   rule_page_distinctiveness() below scores a page by how many of its visible
+#   tokens are RARE across the 297-page family (document frequency <= 29), and
+#   indexable_rule_ids() indexes only pages scoring >= 30. Today the bare
+#   tokens "ubl" (4 pages) and "cii" (5 pages) are rare — they come from rule
+#   TITLES such as BR-CL-06's "restriction of UNTDID 2005 (UBL) / UNTDID 2475
+#   (CII)". Printing either bare word on every page would push both document
+#   frequencies to ~297, i.e. STRIP two distinctive tokens from BR-CL-06,
+#   whose score is exactly 30 — flipping a currently-indexed page to
+#   noindex and rewriting sitemap.xml as a side effect of a wording choice.
+#   Keeping "UBL" and "CII" inside the single tokens "ubl-2.1" and
+#   "un/cefact-cii" leaves every existing document frequency untouched, so the
+#   crawl curation is byte-identical before and after this feature.
+#
+# Retuning the floor, the ratio or the tokenizer to allow prettier spacing is
+# NOT the trade to make: the curation is a published crawl contract and the
+# hyphen costs the reader nothing.
+_SYNTAX_NAME = {
+    "ubl": "UBL-2.1 Invoice / CreditNote",
+    "cii": "UN/CEFACT-CII",
+}
+# Short forms for the Location label and the binding sentences, where the full
+# "Invoice / CreditNote" enumeration would only add noise.
+_SYNTAX_SHORT = {"ubl": "UBL-2.1", "cii": "UN/CEFACT-CII"}
+
+# The ONE style rule the syntax note needs, appended to the shared _STYLE on
+# rule pages only — the eight hand-built surface pages share _STYLE and have no
+# .syntax-note element, so they stay byte-identical.
+_RULE_PAGE_STYLE = """
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+"""
+
+# Which syntax a catalog location_hint is WRITTEN IN, decided by the namespace
+# prefixes actually present in the string — never assumed. 294 hints use the
+# UBL prefixes, 2 (BR-DEX-15, BR-TMP-3) are genuine CII paths taken from the
+# CII artifact, and 1 (PEPPOL-EN16931-R008, `//*[not(*) and ...]`) carries no
+# prefix at all and is therefore left unlabelled rather than mislabelled.
+_LOC_CII_PREFIX_RE = re.compile(r"\b(?:rsm|ram|udt|qdt):")
+_LOC_UBL_PREFIX_RE = re.compile(r"\b(?:ubl|cac|cbc|ext):")
+
+
+def _location_syntax(location):
+    """Return "cii" / "ubl" / "" for the syntax a location hint is written in."""
+    if _LOC_CII_PREFIX_RE.search(location):
+        return "cii"
+    if _LOC_UBL_PREFIX_RE.search(location):
+        return "ubl"
+    return ""
+
+
+def _syntax_sentence(syntax):
+    """The one sentence naming the syntaxes a rule binds (pure).
+
+    Driven by THIS rule's own ``syntax`` value, so the three populations read
+    differently: 281 rules bind both syntaxes, 12 bind UBL only and 4 bind CII
+    only (counts as published in export/rules.json). Returns "" for a rule the
+    export does not cover, so a page never invents a binding.
+    """
+    if syntax == "both":
+        return ("Binds the %s syntax and the %s syntax"
+                % (_SYNTAX_NAME["ubl"], _SYNTAX_NAME["cii"]))
+    if syntax in _SYNTAX_NAME:
+        return "Binds the %s syntax" % _SYNTAX_NAME[syntax]
+    return ""
+
+
+def _binding_artifact(binding):
+    """``"<suite> <version>"`` read VERBATIM from one bindings entry."""
+    return " ".join(part for part in ((binding.get("suite") or "").strip(),
+                                      (binding.get("version") or "").strip())
+                    if part)
+
+
+def _syntax_note(location, bindings):
+    """The note under the <dl> (pure): three clauses, all data-driven.
+
+    1. WHICH SYNTAX THE LOCATION VALUE IS WRITTEN IN, decided by
+       :func:`_location_syntax` from the hint itself. On the 294 rules whose
+       hint carries UBL prefixes it also states the honest limit — this
+       repository publishes no CII path for the rule — because there is no
+       per-rule CII XPath anywhere in the corpus and a CII reader deserves to
+       be told that rather than left to assume the UBL path is theirs. On the
+       2 rules whose hint IS a CII path (BR-DEX-15, BR-TMP-3) that limit is
+       false and is therefore not printed; on the 1 prefix-free hint the whole
+       clause is dropped.
+    2. THAT FIX / FIX (DEUTSCH) ARE THE CATALOG'S OWN STRINGS, not reworded
+       here — which is exactly what render_page does with them.
+    3. THE PROVEN BINDING, with the ``suite`` and ``version`` of the official
+       artifact copied VERBATIM out of ``bindings`` (never typed here).
+
+    Clauses are joined with semicolons rather than split into sentences on
+    purpose: every sentence-final word becomes a second, distinct token to
+    :func:`_visible_tokens` ("path" and "path."), and each extra token shared
+    across the family pushes sibling pages closer to
+    :data:`RULE_PAGE_SIMILARITY_CEILING`. Same words, fewer tokens, identical
+    crawl curation. The small populations (12 UBL-only, 4 CII-only) are worded
+    as strict SUBSETS of the 281-rule wording for the mirror-image reason: a
+    token appearing on only 12 or 4 pages would be *rare*, would raise those
+    pages' distinctiveness scores, and could flip a noindexed page into the
+    sitemap. Reword with both effects in mind or not at all.
+    """
+    loc_syntax = _location_syntax(location)
+    cii = bindings.get("cii") or {}
+    ubl = bindings.get("ubl") or {}
+    clauses = []
+    if loc_syntax == "cii":
+        clauses.append("The Location above is a %s path"
+                       % _SYNTAX_SHORT["cii"])
+    elif loc_syntax:
+        clauses.append("The Location above is a %s path, and no %s path "
+                       "for this rule is published here"
+                       % (_SYNTAX_SHORT[loc_syntax], _SYNTAX_SHORT["cii"]))
+    else:
+        clauses.append("No %s path for this rule is published here"
+                       % _SYNTAX_SHORT["cii"])
+    clauses.append("Fix and Fix (Deutsch), verbatim from "
+                   "remediation_catalog.json and not reworded here")
+    proven = "cii" if cii else ("ubl" if ubl else "")
+    if proven:
+        clauses.append(
+            "the %s binding of this rule is differentially proven against the "
+            "official %s Schematron"
+            % (_SYNTAX_SHORT[proven], _binding_artifact(bindings[proven])))
+    return "; ".join(clauses) + "."
+
+
 def _description(rule_id, title, fix):
     """A genuinely-distinct, honest meta description for one rule.
 
@@ -834,9 +1003,10 @@ def render_page(rule_id, entry, indexable=True):
     """Render ONE rule's full HTML page as a ``str``.
 
     Pure and deterministic: the output depends only on ``rule_id``, its
-    catalog ``entry`` and ``indexable`` (no clock, no environment, stable
-    ordering), so ``test_site.py`` can regenerate every page in memory and
-    assert byte equality with the committed tree.
+    catalog ``entry``, ``indexable`` and the committed syntax-binding export
+    :data:`_EXPORT_RULES` (no clock, no environment, stable ordering), so
+    ``test_site.py`` can regenerate every page in memory and assert byte
+    equality with the committed tree.
 
     ``indexable`` changes ONLY ``<head>`` ``<meta>`` lines, never the body:
 
@@ -862,6 +1032,18 @@ def render_page(rule_id, entry, indexable=True):
     prov = entry.get("provenance") or {}
     prov_source = prov.get("source", "")
     prov_assert = (prov.get("assert", "") or "")
+
+    # Syntax binding, joined on rule id from the committed export (see
+    # _load_export_rules above). The catalog entry itself carries no syntax
+    # field, and nothing here is derived from the location hint.
+    export = _EXPORT_RULES.get(rule_id) or {}
+    syntax_sentence = _syntax_sentence(export.get("syntax", ""))
+    syntax_note = _syntax_note(location, export.get("bindings") or {})
+    # The Location value is a path in ONE syntax; label it so a reader holding
+    # the other syntax is not misled into treating it as theirs.
+    loc_syntax = _location_syntax(location)
+    location_label = ("Location (%s path)" % _SYNTAX_SHORT[loc_syntax]
+                      if loc_syntax else "Location")
 
     de_note = _DE_NOTE.get(de_source, _DE_NOTE["translation"])
     description = _description(rule_id, title, fix)
@@ -908,7 +1090,7 @@ def render_page(rule_id, entry, indexable=True):
     # for a URL we are explicitly asking search engines to skip.
     if indexable:
         w(_share_meta(page_title, description, canonical, lang="en"))
-    w("<style>%s</style>" % _STYLE)
+    w("<style>%s%s</style>" % (_STYLE, _RULE_PAGE_STYLE))
     # One honest schema.org TechArticle block; JSON is dumps-built and its '<'
     # chars are neutralised so it cannot break out of the <script> element.
     w('<script type="application/ld+json">%s</script>' % ld_json)
@@ -930,7 +1112,10 @@ def render_page(rule_id, entry, indexable=True):
     w("<dl>")
     w("<dt>Requires</dt><dd>%s</dd>" % _h(requires))
     w('<dt>Business terms</dt><dd class="terms">%s</dd>' % terms_html)
-    w("<dt>Location</dt><dd><code>%s</code></dd>" % _h(location))
+    if syntax_sentence:
+        w("<dt>Syntax</dt><dd>%s</dd>" % _h(syntax_sentence))
+    w("<dt>%s</dt><dd><code>%s</code></dd>"
+      % (_h(location_label), _h(location)))
     w("<dt>Fix</dt><dd>%s</dd>" % _h(fix))
     w('<dt>Fix (Deutsch)</dt><dd lang="de">%s</dd>' % _h(fix_de))
     w('<dt>Severity</dt><dd><span class="sev">%s</span></dd>' % _h(severity))
@@ -938,6 +1123,8 @@ def render_page(rule_id, entry, indexable=True):
     w("<dt>Provenance assert</dt><dd><p class=\"assert\">%s</p></dd>"
       % _h(prov_assert))
     w("</dl>")
+    if syntax_note:
+        w('<p class="syntax-note">%s</p>' % _h(syntax_note))
     # ---- Honest, non-pressuring page CTA (T-BUY.2) -------------------------
     # Exactly one <div class="page-cta"> per page with three links, each to an
     # already-generated target (relative, offline-resolvable, NO external

@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-AG-10 — A VAT breakdown (BG-23) with an IPSI (M) VAT category code (BT-118) shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120).", "alternativeHeadline": "Eine UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mit dem Code der Umsatzsteuerkategorie (BT-118) „IPSI (Ceuta/Melilla)“ darf keinen Code für den Grund der Umsatzsteuerbefreiung (BT-121) und keinen Text für den Grund der Umsatzsteuerbefreiung (BT-120) enthalten.", "identifier": "BR-AG-10", "about": {"@type": "Thing", "name": "BR-AG-10"}, "description": "BR-AG-10 (EN 16931 / XRechnung rule): A VAT breakdown (BG-23) with an IPSI (M) VAT category code (BT-118) shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120). Fix: Adjust the VAT breakdown at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-s", "articleBody": "Adjust the VAT breakdown at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = 'M'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that A VAT breakdown (BG-23) with VAT Category code (BT-118) \"IPSI\" shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;IPSI&quot; shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BG-23</code> <code>BT-118</code> <code>BT-120</code> <code>BT-121</code></dd>
-<dt>Location</dt><dd><code>/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;M&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;M&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]</code></dd>
 <dt>Fix</dt><dd>Adjust the VAT breakdown at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;M&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]` so that A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;IPSI&quot; shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Passen Sie die Umsatzsteueraufschlüsselung bei `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = &#x27;M&#x27;][cac:TaxScheme/normalize-space(upper-case(cbc:ID))=&#x27;VAT&#x27;]` an, sodass gilt: Eine UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23) mit dem Code der Umsatzsteuerkategorie (BT-118) „IPSI (Ceuta/Melilla)“ darf keinen Code für den Grund der Umsatzsteuerbefreiung (BT-121) und keinen Text für den Grund der Umsatzsteuerbefreiung (BT-120) enthalten.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>en16931-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">A VAT breakdown (BG-23) with VAT Category code (BT-118) &quot;IPSI&quot; shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120).</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official CEN EN 16931 1.3.16 Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

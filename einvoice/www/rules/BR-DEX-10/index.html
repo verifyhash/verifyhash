@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DEX-10 — 'Third party payment type' (BT-DEX-001, cbc:ID) must be present (non-empty) in every THIRD PARTY PAYMENT group (BG-DEX-09).", "alternativeHeadline": "Das Element \"Third party payment type\" BT-DEX-001 muss übermittelt werden, wenn die Gruppe \"THIRD PARTY PAYMENT\" (BG-DEX-09) übermittelt wird.", "identifier": "BR-DEX-10", "about": {"@type": "Thing", "name": "BR-DEX-10"}, "description": "BR-DEX-10 (EN 16931 / XRechnung rule): 'Third party payment type' (BT-DEX-001, cbc:ID) must be present (non-empty) in every THIRD PARTY PAYMENT group (BG-DEX-09). Fix: Correct `/ubl:Invoice/cac:PrepaidPayment` so that 'Third party payment type' (BT-DEX-001, cbc:ID) must be present (non-empty) in eve", "articleBody": "Correct `/ubl:Invoice/cac:PrepaidPayment` so that 'Third party payment type' (BT-DEX-001, cbc:ID) must be present (non-empty) in every THIRD PARTY PAYMENT group (BG-DEX-09).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>&#x27;Third party payment type&#x27; (BT-DEX-001, cbc:ID) must be present (non-empty) in every THIRD PARTY PAYMENT group (BG-DEX-09).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BG-DEX-09</code> <code>BT-DEX-001</code></dd>
-<dt>Location</dt><dd><code>/ubl:Invoice/cac:PrepaidPayment</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>/ubl:Invoice/cac:PrepaidPayment</code></dd>
 <dt>Fix</dt><dd>Correct `/ubl:Invoice/cac:PrepaidPayment` so that &#x27;Third party payment type&#x27; (BT-DEX-001, cbc:ID) must be present (non-empty) in every THIRD PARTY PAYMENT group (BG-DEX-09).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie `/ubl:Invoice/cac:PrepaidPayment`, sodass gilt: Das Element &quot;Third party payment type&quot; BT-DEX-001 muss übermittelt werden, wenn die Gruppe &quot;THIRD PARTY PAYMENT&quot; (BG-DEX-09) übermittelt wird.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">Das Element &quot;Third party payment type&quot; BT-DEX-001 muss übermittelt werden, wenn die Gruppe &quot;THIRD PARTY PAYMENT&quot; (BG-DEX-09) übermittelt wird.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UBL-2.1 binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

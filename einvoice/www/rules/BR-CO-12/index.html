@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-CO-12 — Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).", "alternativeHeadline": "„Summe der Zuschläge auf Dokumentenebene“ (BT-108) = Σ „Betrag des Zuschlags auf Dokumentenebene“ (BT-99).", "identifier": "BR-CO-12", "about": {"@type": "Thing", "name": "BR-CO-12"}, "description": "BR-CO-12 (EN 16931 / XRechnung rule): Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99). Fix: Correct the calculated amount at `cac:LegalMonetaryTotal` so that Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).", "articleBody": "Correct the calculated amount at `cac:LegalMonetaryTotal` so that Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BT-99</code> <code>BT-108</code></dd>
-<dt>Location</dt><dd><code>cac:LegalMonetaryTotal</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cac:LegalMonetaryTotal</code></dd>
 <dt>Fix</dt><dd>Correct the calculated amount at `cac:LegalMonetaryTotal` so that Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie den berechneten Betrag bei `cac:LegalMonetaryTotal`, sodass gilt: „Summe der Zuschläge auf Dokumentenebene“ (BT-108) = Σ „Betrag des Zuschlags auf Dokumentenebene“ (BT-99).</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>en16931-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">Sum of charges on document level (BT-108) = Σ Document level charge amount (BT-99).</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official CEN EN 16931 1.3.16 Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

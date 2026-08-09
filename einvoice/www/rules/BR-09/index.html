@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-09 — The Seller postal address (BG-5) shall contain a Seller country code (BT-40).", "alternativeHeadline": "Die POSTANSCHRIFT DES VERKÄUFERS (BG-5) muss das Element „Ländercode des Verkäufers“ (BT-40) enthalten.", "identifier": "BR-09", "about": {"@type": "Thing", "name": "BR-09"}, "description": "BR-09 (EN 16931 / XRechnung rule): The Seller postal address (BG-5) shall contain a Seller country code (BT-40). Fix: Add the required element at `cac:AccountingSupplierParty/cac:Party/cac:PostalAddress`: The Seller postal address (BG-5) shall contain a Seller country code (BT-40).", "articleBody": "Add the required element at `cac:AccountingSupplierParty/cac:Party/cac:PostalAddress`: The Seller postal address (BG-5) shall contain a Seller country code (BT-40).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>The Seller postal address (BG-5) shall contain a Seller country code (BT-40).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BG-5</code> <code>BT-40</code></dd>
-<dt>Location</dt><dd><code>cac:AccountingSupplierParty/cac:Party/cac:PostalAddress</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cac:AccountingSupplierParty/cac:Party/cac:PostalAddress</code></dd>
 <dt>Fix</dt><dd>Add the required element at `cac:AccountingSupplierParty/cac:Party/cac:PostalAddress`: The Seller postal address (BG-5) shall contain a Seller country code (BT-40).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Ergänzen Sie das erforderliche Element bei `cac:AccountingSupplierParty/cac:Party/cac:PostalAddress`: Die POSTANSCHRIFT DES VERKÄUFERS (BG-5) muss das Element „Ländercode des Verkäufers“ (BT-40) enthalten.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>en16931-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">The Seller postal address (BG-5) shall contain a Seller country code (BT-40).</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official CEN EN 16931 1.3.16 Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

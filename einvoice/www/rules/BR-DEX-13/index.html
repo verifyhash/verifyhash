@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DEX-13 — 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds).", "alternativeHeadline": "Die maximale Anzahl zulässiger Nachkommastellen für das Element \"Third party payment amount\" (BT-DEX-002) ist 2.", "identifier": "BR-DEX-13", "about": {"@type": "Thing", "name": "BR-DEX-13"}, "description": "BR-DEX-13 (EN 16931 / XRechnung rule): 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds). Fix: Correct the calculated amount at `/ubl:Invoice/cac:PrepaidPayment` so that 'Third", "articleBody": "Correct the calculated amount at `/ubl:Invoice/cac:PrepaidPayment` so that 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>&#x27;Third party payment amount&#x27; (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, &#x27;.&#x27;)) &lt;= 2 (no &#x27;.&#x27; -&gt; &#x27;&#x27; -&gt; length 0 -&gt; holds).</dd>
 <dt>Business terms</dt><dd class="terms"><code>BT-DEX-002</code></dd>
-<dt>Location</dt><dd><code>/ubl:Invoice/cac:PrepaidPayment</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>/ubl:Invoice/cac:PrepaidPayment</code></dd>
 <dt>Fix</dt><dd>Correct the calculated amount at `/ubl:Invoice/cac:PrepaidPayment` so that &#x27;Third party payment amount&#x27; (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, &#x27;.&#x27;)) &lt;= 2 (no &#x27;.&#x27; -&gt; &#x27;&#x27; -&gt; length 0 -&gt; holds).</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie den berechneten Betrag bei `/ubl:Invoice/cac:PrepaidPayment`, sodass gilt: Die maximale Anzahl zulässiger Nachkommastellen für das Element &quot;Third party payment amount&quot; (BT-DEX-002) ist 2.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">Die maximale Anzahl zulässiger Nachkommastellen für das Element &quot;Third party payment amount&quot; (BT-DEX-002) ist 2.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UBL-2.1 binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

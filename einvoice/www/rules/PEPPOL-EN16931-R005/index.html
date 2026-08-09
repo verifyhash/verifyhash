@@ -74,7 +74,13 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
   .sev, .assert, footer, .onramp, .page-cta { border-color: #30363d; }
   .page-cta p { color: #8b949e; }
   a { color: #4493f8; }
-}</style>
+}
+.syntax-note { font-size: .85rem; color: #57606a;
+  margin: 1.25rem 0 0; }
+@media (prefers-color-scheme: dark) {
+  .syntax-note { color: #8b949e; }
+}
+</style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "PEPPOL-EN16931-R005 — VAT accounting currency code MUST be different from invoice currency code when provided.", "alternativeHeadline": "Der Code der Währung der Umsatzsteuerabrechnung MUSS sich vom Code der Rechnungswährung unterscheiden, sofern er angegeben ist.", "identifier": "PEPPOL-EN16931-R005", "about": {"@type": "Thing", "name": "PEPPOL-EN16931-R005"}, "description": "PEPPOL-EN16931-R005 (EN 16931 / XRechnung rule): VAT accounting currency code MUST be different from invoice currency code when provided. Fix: Correct `cbc:TaxCurrencyCode` so that VAT accounting currency code MUST be different from invoice currency code when provided.", "articleBody": "Correct `cbc:TaxCurrencyCode` so that VAT accounting currency code MUST be different from invoice currency code when provided.", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
 </head>
 <body>
@@ -87,13 +93,15 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <dl>
 <dt>Requires</dt><dd>VAT accounting currency code MUST be different from invoice currency code when provided.</dd>
 <dt>Business terms</dt><dd class="terms"><span>— (no single business term)</span></dd>
-<dt>Location</dt><dd><code>cbc:TaxCurrencyCode</code></dd>
+<dt>Syntax</dt><dd>Binds the UBL-2.1 Invoice / CreditNote syntax and the UN/CEFACT-CII syntax</dd>
+<dt>Location (UBL-2.1 path)</dt><dd><code>cbc:TaxCurrencyCode</code></dd>
 <dt>Fix</dt><dd>Correct `cbc:TaxCurrencyCode` so that VAT accounting currency code MUST be different from invoice currency code when provided.</dd>
 <dt>Fix (Deutsch)</dt><dd lang="de">Korrigieren Sie `cbc:TaxCurrencyCode`, sodass gilt: Der Code der Währung der Umsatzsteuerabrechnung MUSS sich vom Code der Rechnungswährung unterscheiden, sofern er angegeben ist.</dd>
 <dt>Severity</dt><dd><span class="sev">fatal</span></dd>
 <dt>Provenance source</dt><dd><code>xrechnung-ubl</code></dd>
 <dt>Provenance assert</dt><dd><p class="assert">VAT accounting currency code MUST be different from invoice currency code when provided.</p></dd>
 </dl>
+<p class="syntax-note">The Location above is a UBL-2.1 path, and no UN/CEFACT-CII path for this rule is published here; Fix and Fix (Deutsch), verbatim from remediation_catalog.json and not reworded here; the UN/CEFACT-CII binding of this rule is differentially proven against the official KoSIT XRechnung 2.5.0 (XRechnung 3.0.2) Schematron.</p>
 <div class="page-cta">
 <p>Everything here is free and open source — pick up whatever helps, at your own pace:</p>
 <ul class="rules">

@@ -19,8 +19,10 @@ No new dependencies (standard library only), no network. Run from anywhere:
     python3 gen_examples.py --check    # exit 1 if any committed report is stale
 
 See examples/README.md for the human walkthrough and examples/*/broken.xml for
-the provenance of each fixture (all minimal mutations of a real, valid
-corpus/vendored/valid/*.xml document).
+the provenance of each fixture: every one is a minimal mutation of a real,
+valid corpus document, and the exact source path is recorded in that fixture's
+own comment header (they do not all come from the same corpus subtree — the
+UBL and CII examples are drawn from different ones).
 """
 
 import json

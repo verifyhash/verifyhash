@@ -120,6 +120,120 @@ $ python3 -m einvoice.report examples/01-missing-fields/fixed.xml --format json
 It now exits **0** and reports `"valid":true` with `"fatal_count":0`. The two
 `BR-DE-*` fatals are gone — the invoice would pass this pre-flight.
 
+## Example: `02-cii-missing-fields/`
+
+This one is **CII** (UN/CEFACT Cross Industry Invoice, `<rsm:CrossIndustryInvoice>`)
+— the other of the two syntaxes EN 16931 allows, and the one most German shop
+and ERP exports emit (it is also the XML that rides inside a Factur-X / ZUGFeRD
+PDF). If the UBL walkthrough above did not look like your file, this is the one
+to read.
+
+It is deliberately the *same invoice* as `01-missing-fields/`, with the *same
+two things removed*. KoSIT publishes its business case **01.01a** in both
+syntaxes: `corpus/vendored/valid/xr-01.01a_ubl.xml` (the source of the UBL
+example) and
+`corpus/xrechnung-testsuite/src/test/business-cases/standard/01.01a-INVOICE_uncefact.xml`
+(the source of this one) are the UBL and CII renderings of one and the same
+document. You do not have to take that on faith — the vendored UBL fixture is
+byte-identical to the `_ubl.xml` sitting beside our CII source in the KoSIT
+test suite:
+
+```console
+$ diff corpus/vendored/valid/xr-01.01a_ubl.xml \
+       corpus/xrechnung-testsuite/src/test/business-cases/standard/01.01a-INVOICE_ubl.xml
+$ echo $?
+0
+```
+
+So the pair is a controlled experiment: one invoice, two syntaxes,
+two removals, and — as the reports show — the *same two rules* fire. The
+XRechnung rules are semantic, defined on EN 16931 terms (`BT-`/`BG-`), not on
+element names, so switching syntax does not change which rules you must satisfy;
+it only changes where in the tree the field lives.
+
+### 1. Here is the broken invoice
+
+[`02-cii-missing-fields/broken.xml`](02-cii-missing-fields/broken.xml) is
+`01.01a-INVOICE_uncefact.xml` with exactly two elements deleted (its own comment
+header records the source path and both removals):
+
+- the **Buyer reference** (`BT-10`, `<ram:BuyerReference>` inside
+  `<ram:ApplicableHeaderTradeAgreement>`) — the *Leitweg-ID* / routing id a
+  German public buyer requires, and
+- the **SELLER CONTACT** group (`BG-6`), i.e. the `<ram:DefinedTradeContact>`
+  group under `<ram:SellerTradeParty>` (person name, phone, e-mail).
+
+Note the CII spelling: UBL's `<cbc:BuyerReference>` and `<cac:Contact>` are
+`<ram:BuyerReference>` and `<ram:DefinedTradeContact>` here, and both sit under
+`<rsm:SupplyChainTradeTransaction>` rather than at the document root.
+
+### 2. Run the checker
+
+```console
+$ python3 -m einvoice.report examples/02-cii-missing-fields/broken.xml --format json
+```
+
+(run from the `einvoice/` directory). Nothing about the command changes for
+CII — you do not pass a syntax flag. The parser detects the root element, and
+the profile resolves to `xrechnung` from the document's own
+`GuidelineSpecifiedDocumentContextParameter/ram:ID`
+(`urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0`),
+exactly as it does from `<cbc:CustomizationID>` in the UBL example. The command
+exits **1**; the exact bytes are committed as
+[`02-cii-missing-fields/report.json`](02-cii-missing-fields/report.json).
+
+For a one-screen answer, `--format text` prints:
+
+```console
+$ python3 -m einvoice.report examples/02-cii-missing-fields/broken.xml --format text
+FAIL  examples/02-cii-missing-fields/broken.xml  2 fatal, 0 warning
+  [fatal] BR-DE-2: The group 'SELLER CONTACT' (BG-6) must be transmitted. (ram:SellerTradeParty/ram:DefinedTradeContact)
+  [fatal] BR-DE-15: The element 'Buyer reference' (BT-10) must be transmitted. (ram:ApplicableHeaderTradeAgreement/ram:BuyerReference)
+  [information] BR-DE-TMP-32: The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line. (ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime)
+```
+
+### 3. Read the findings and fix them
+
+`report.json` records `"valid": false`, `"fatal_count": 2`,
+`"violation_count": 3` — the same three findings, the same two fatals, and the
+same advisory `information` finding as the UBL example:
+
+| rule | severity | terms | `field` in the report | what it means / how to fix |
+|------|----------|-------|-----------------------|-----------------------------|
+| `BR-DE-2`  | **fatal** | `BG-6`  | `ram:SellerTradeParty/ram:DefinedTradeContact` | *The group 'SELLER CONTACT' (BG-6) must be transmitted.* Add a `<ram:DefinedTradeContact>` under `<ram:SellerTradeParty>` with a `<ram:PersonName>` and a phone and/or e-mail. |
+| `BR-DE-15` | **fatal** | `BT-10` | `ram:ApplicableHeaderTradeAgreement/ram:BuyerReference` | *The element 'Buyer reference' (BT-10) must be transmitted.* Add a non-empty `<ram:BuyerReference>` (the buyer's routing id / Leitweg-ID) as the first child of `<ram:ApplicableHeaderTradeAgreement>`. |
+| `BR-DE-TMP-32` | information | `BT-72`, `BG-14`, `BG-26` | `ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime` | Advisory: state a delivery/service date. Does **not** fail the build; left as-is here so the example stays a minimal two-field fix. |
+
+Compare that `field` column with the `01-missing-fields/` table above: same
+rules, same term ids, CII paths instead of UBL ones. Rule ids and `terms` are
+what you should key your own tooling on — they are syntax-independent.
+
+**One honest wart to expect.** In a CII report, `field` and `element` are CII
+paths (as above), but the `location` and `fix_hint` strings still quote the UBL
+address of the same term — e.g. `BR-DE-15` reports
+`"location": "cbc:BuyerReference"` and a `fix_hint` reading ``Add the required
+element at `cbc:BuyerReference```, and `BR-DE-2` points at
+`/ubl:Invoice/cac:AccountingSupplierParty`. Those two strings come from the
+rule catalogue, which is written in UBL terms. The finding itself is correct —
+use `field`/`element` for the CII path, and read `location`/`fix_hint` as
+"whichever element carries this `BT-`/`BG-` term in your syntax".
+
+### 4. Here is the corrected invoice
+
+[`02-cii-missing-fields/fixed.xml`](02-cii-missing-fields/fixed.xml) is
+`broken.xml` with those two elements restored — i.e.
+`01.01a-INVOICE_uncefact.xml` verbatim apart from its provenance comment
+header. Re-run the checker on it:
+
+```console
+$ python3 -m einvoice.report examples/02-cii-missing-fields/fixed.xml --format json
+```
+
+It exits **0** and reports `"valid": true` with `"fatal_count": 0` (and
+`"profile": "xrechnung"`). One `information` finding remains —
+`BR-DE-TMP-32`, the delivery-date advisory — which is exactly the point of the
+severity split: advisory findings do not make an invoice invalid.
+
 ## Regenerating and checking the reports
 
 The committed `report.json` files are produced by the real engine, so they

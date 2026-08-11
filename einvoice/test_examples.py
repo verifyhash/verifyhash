@@ -17,9 +17,12 @@ same entry point gen_examples.py drives and an end user runs):
      machine-specific path baked into the committed file).
 
 Provenance: each broken.xml is a MINIMAL mutation of a real, valid corpus
-document (corpus/vendored/valid/xr-01.01a_ubl.xml for 01-missing-fields), and
-each fixed.xml restores exactly the removed element(s) — see the comment
-header inside every example XML file.
+document whose exact path is recorded in that fixture's own comment header
+(corpus/vendored/valid/xr-01.01a_ubl.xml for the UBL example 01-missing-fields;
+corpus/xrechnung-testsuite/.../01.01a-INVOICE_uncefact.xml, the CII rendering
+of the same KoSIT business case, for 02-cii-missing-fields), and each fixed.xml
+restores exactly the removed element(s) — see the comment header inside every
+example XML file.
 
 Run:  python3 test_examples.py
 """

@@ -220,7 +220,7 @@ prints `219 55 49`.
 > from them.** They are a partial, family-by-family orientation view: the core
 > table names 108 concrete ids, about half of the 219 the engine asserts, and it
 > is kept only because reading "is this family covered at all?" off a short
-> table is faster than scanning 297 rows.
+> table is quicker than scanning 297 rows.
 > [`COVERAGE.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/COVERAGE.md) / `coverage_matrix.json` — regenerated from the
 > live rule registries by `gen_coverage.py` and drift-gated against them by
 > `test_coverage_matrix.py` — is the **authoritative per-rule inventory**, with
@@ -433,6 +433,107 @@ exact reason in
   XRechnung are out of scope).
 
 See `SPEC.md` §6 for the full deferred list.
+
+### How this compares to the free alternatives
+
+Validating an EN 16931 invoice does not require paying anyone. Three free
+options already exist, all three are good, and the honest difference here is
+**architectural, not qualitative**: they run on a JVM or on someone else's
+server; this runs inside your own Python process. Everything below is quoted
+from each project's own published words — follow the links and check them
+rather than trusting our paraphrase.
+
+**The KoSIT validator** — [github.com/itplr-kosit/validator](https://github.com/itplr-kosit/validator).
+Published by the Koordinierungsstelle für IT-Standards, the body that also
+publishes the XRechnung specification and the XRechnung Schematron this engine
+vendors as its correctness oracle. When that Schematron and this engine
+disagree, KoSIT is right and we have a bug — that is literally how the
+differential harness above is wired, and it is worth saying plainly that we
+treat their artifact as the authority. Its README documents three delivery
+shapes: "as standalone application running from the CLI", "as library embedded
+within a custom application", and "as a daemon providing an http interface"
+(the `-D` switch); the standalone jar "can be used with Java >= 11". If your
+billing service is Java, that is the shortest path there is. If it is Python,
+Node or Go, embedding it means shipping a JRE next to your application, or
+running the daemon as a second service and paying a network hop and one more
+thing to operate per invoice.
+
+**Mustangproject** — [github.com/ZUGFeRD/mustangproject](https://github.com/ZUGFeRD/mustangproject).
+Apache-2.0 — its site calls it a "Permissive license (APL2, free for use in
+commercial and noncommercial applications)" — and describes itself as an "open
+source java PDF invoice metadata library in ZUGFeRD format". It covers ground
+this engine deliberately does not: it **writes** invoices and ZUGFeRD PDF/A-3
+containers, where `einvoice` only reads and grades them. Its own site lists
+the shapes it ships in — a "Jar or Maven" library, a command-line tool that
+"Runs on Linux, Mac OS and Windows as of JRE 1.11", and a separate "Mustang
+Server" that "is a OpenAPI/Swagger REST API and uses oAuth". That REST server
+is the detail a non-JVM developer should notice: calling a Java library from a
+Python process means a subprocess per invoice, a JNI/JPype bridge, or exactly
+such a service hop. None of those is wrong. They are three moving parts you
+would not otherwise have.
+
+**The free German web validators** — [kostenlose-erechnung.de](https://www.kostenlose-erechnung.de/),
+[e-rechnung-validator.de](https://www.e-rechnung-validator.de/),
+[zugferd-validator.de](https://www.zugferd-validator.de/) and others. These are
+the quickest way to check a single invoice by hand and they cost nothing:
+e-rechnung-validator.de says it is "kostenlos und ohne Registrierung nutzbar",
+and kostenlose-erechnung.de advertises "3 Rechnungen pro Monat in allen drei
+Formaten, ohne Zahlungsdaten, ohne Anmeldung". Two consequences follow for a
+developer, and neither is a quality argument.
+
+First, **confidentiality**. On the server-side paths, a customer's invoice —
+names, addresses, bank details, line items — leaves your network and is
+processed by a third party. The operators are straightforward about this and
+publish real policies: e-rechnung-validator.de states that validation "läuft
+komplett auf einem EU-Server in Wien" and that uploads are "anwendungsseitig
+AES-256-GCM verschlüsselt und spätestens nach 5 Minuten automatisch gelöscht";
+zugferd-validator.de says it processes invoice data "nur im Arbeitsspeicher" on
+"Server in Deutschland (Nürnberg)" and stores nothing permanently. Those are
+good policies. They are still policies — a promise you accept on trust and, in
+the EU, a processor you may have to name in your Art. 30 records. Validating
+in-process removes the question instead of answering it. The honest exception:
+kostenlose-erechnung.de's *generator* runs client-side ("Generator funktioniert
+komplett im Browser"), so nothing is uploaded on that path.
+
+Second, **a web form is not a pipeline**. The free tiers are sized for a human:
+"3 Rechnungen pro Monat" on kostenlose-erechnung.de, and 20 validations a week
+on zugferd-validator.de's free "Prüfen" tier, which asks you to register for
+more. A CI job that re-validates every fixture on every push, or a nightly run
+over a few thousand invoices, is not what those tiers are for.
+
+It is also worth knowing what is underneath those forms. Both
+e-rechnung-validator.de ("Wir nutzen die offizielle KoSIT-Prüflogik") and
+zugferd-validator.de ("Mustang Project v2.22.0 + KoSIT Validierungstool
+v1.6.2") name the same two JVM tools above as their engines. The web
+validators are largely a hosted interface to KoSIT and Mustangproject — which
+is a reason to trust their verdicts, and a reason not to count them as a
+fourth, independent implementation.
+
+**When to prefer them.** If your application already runs on a JVM, prefer the
+KoSIT validator or Mustangproject: you get the reference behaviour with no
+bridge, no second runtime, and no second implementation to keep in step with
+the standard. If you need a verdict for a **dispute** — a customer, a
+public-sector buyer or an auditor rejecting an invoice and asking who is right
+— run KoSIT's own tool and quote its output, not ours. KoSIT publishes the
+specification and the Schematron; their tool's answer is the reference answer.
+A second implementation agreeing with it, which is exactly what the
+differential harness above measures, is evidence, not authority. If you need to
+check one invoice by hand and it carries nothing you mind sending to Vienna or
+Nuremberg, a web validator will answer you in a browser tab in seconds. And if
+you need to **produce** ZUGFeRD PDFs rather than check them, this engine does
+not do that at all — Mustangproject does.
+
+**When this one fits.** One case, narrowly: your billing or ERP code is Python,
+and you want the check to run in-process — in your CI, on every invoice — with
+no JVM, no extra container, no network call and no upload. `dependencies = []`
+in `pyproject.toml` is the entire runtime dependency list, and Python 3.8 or
+newer is the entire requirement. Read the scope back yourself with
+`python3 -m einvoice info --json`; re-derived from a working tree while writing
+this section, it reports `"rule_count": 297` asserted business rules, the two
+profiles `en16931` and `xrechnung`, and nine report formats (`azure`, `badge`,
+`github`, `gitlab`, `html`, `json`, `junit`, `sarif`, `text`). What that scope
+does and does not include is the rest of this section — read it before this
+comparison persuades you of anything.
 
 ---
 

@@ -176,11 +176,19 @@ python3 -m einvoice validate-batch '<dir|glob>'
   `--profile xrechnung` for the German CIUS layer (`--profile en16931` is the
   default: core rules only).
 - **Zero runtime dependencies**: it imports the Python **standard library
-  only**, so a checkout plus any `python3` >= 3.8 is the whole toolchain — no
-  `pip install`, no `PYTHONPATH`, no virtualenv, no container, offline. This is
-  the same claim `test_packaging.py` pins. (You run from the package's parent
-  dir so `python3 -m einvoice` is importable off `sys.path[0]` — that is the
-  only setup.)
+  only**, so nothing is ever resolved *alongside* it — no transitive tree, no
+  wheels to audit, no version pins to babysit. This is the same claim
+  `test_packaging.py` pins, and it holds on every route. What it does **not**
+  mean is "no install step": the default recommended route is still the PyPI
+  one-liner above, `python3 -m pip install verifyhash-einvoice`, which puts the
+  package somewhere importable and resolves exactly that one distribution.
+  What the **vendored/checkout route** (step 2 above) buys you on top is index
+  independence: a copy of this directory plus any `python3` >= 3.8 is the whole
+  toolchain — no package index, no virtualenv, no container, fully offline, so
+  it runs on air-gapped runners. On that route you skip `pip` entirely and run
+  from the vendored package's parent dir, so `python3 -m einvoice` is
+  importable off `sys.path[0]` (or point `PYTHONPATH` at it) — that is the
+  only setup.
 
 **Exit-code contract** (what the build gate keys on — one code for the whole
 batch):

@@ -10,22 +10,42 @@
 # into GitHub code scanning. For the Action's input/output field reference and
 # the honest coverage note, see ../../action/README.md (do not re-read it here).
 #
+# GETTING THE VALIDATOR. The released distribution is on PyPI, so the install
+# is one line:
+#     python3 -m pip install verifyhash-einvoice
+# Mind the name: the bare `einvoice` project on PyPI is an unrelated package —
+# always install `verifyhash-einvoice`. Note that ZERO RUNTIME DEPENDENCIES
+# (the validator imports the Python standard library only) is a claim about
+# what gets pulled in ALONGSIDE it, not a claim that no install step exists:
+# pip still has to put the package itself somewhere importable.
+#
+# THIS PARTICULAR workflow is the exception that proves the rule: it drives the
+# composite Action, and the Action ships alongside the engine (its `run.py`
+# walks up from `${{ github.action_path }}` until it finds the directory
+# holding `einvoice/report.py`, then imports from there — pip-installed or
+# not), so the job body below needs no install step of its own. The moment you
+# call the validator
+# DIRECTLY — `python3 -m einvoice.report ...`, the way
+# ../ci-github/invoice-annotations.yml does — the pip line above is what makes
+# that import work.
+#
 # ---------------------------------------------------------------------------
 # INSTALL (copy this file into YOUR repo)
 #   1. Copy this file to .github/workflows/invoice-conformance.yml.
-#   2. Vendor the zero-dependency einvoice product into your repo — e.g. at
-#      third_party/einvoice/ (the folder holding action/, einvoice/, ...).
-#   3. Point `uses:` at the vendored Action's directory. Below it is written
-#      `uses: ./action`, which assumes the einvoice `action/` folder sits at
-#      YOUR repo root; if you vendored under third_party/einvoice/ change it to
-#      `uses: ./third_party/einvoice/action`. Alternatively, skip vendoring and
-#      reference the Action in place, by its monorepo subdirectory path:
+#   2. Point `uses:` at the composite Action. The simplest form references it in
+#      place, by its monorepo subdirectory path, with nothing to copy:
 #          uses: verifyhash/verifyhash/einvoice/action@main
 #      There are NO release tags, so `main` (tracking) or a full 40-char commit
 #      SHA (reproducible, recommended) are the only refs that resolve.
-#   4. Put the invoices to validate under invoices/ (or set `path:` below).
-# No `pip install` is needed: the runner is Python-stdlib-only and the validator
-# has zero runtime dependencies (it is imported from the vendored package).
+#      ALTERNATIVE — vendor the einvoice product into your repo instead, e.g. at
+#      third_party/einvoice/ (the folder holding action/, einvoice/, ...). Worth
+#      it for two concrete reasons: air-gapped runners that cannot fetch a
+#      third-party Action or reach PyPI, and pinning the exact validated tree
+#      inside your own repo. Then use a local path: below it is written
+#      `uses: ./action`, which assumes the `action/` folder sits at YOUR repo
+#      root; if you vendored under third_party/einvoice/ change it to
+#      `uses: ./third_party/einvoice/action`.
+#   3. Put the invoices to validate under invoices/ (or set `path:` below).
 # ---------------------------------------------------------------------------
 
 name: invoice-conformance

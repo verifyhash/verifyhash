@@ -11,17 +11,34 @@
 # (GitHub Actions workflow commands). Same validator, same findings, same exit
 # codes — only the line protocol differs (`##vso[task.logissue]` vs `::error`).
 #
-# The validator has ZERO runtime dependencies (Python stdlib only), so there is
-# no `pip install` step: vendor the einvoice package into your repo and run it.
+# GETTING THE VALIDATOR. The released distribution is on PyPI, so the install
+# is one line:
+#     python3 -m pip install verifyhash-einvoice
+# Mind the name: the bare `einvoice` project on PyPI is an unrelated package —
+# always install `verifyhash-einvoice`. Note that ZERO RUNTIME DEPENDENCIES
+# (the validator imports the Python standard library only) is a claim about
+# what gets pulled in ALONGSIDE it, not a claim that no install step exists:
+# pip still has to put the package itself somewhere importable. The upside is
+# that the line above resolves exactly one wheel (~420 KB) and nothing else.
 #
 # ---------------------------------------------------------------------------
 # INSTALL (copy this file into YOUR repo)
-#   1. Copy this file to azure-pipelines.yml at your repo root (or add the
-#      `einvoice conformance issues` step below into your existing pipeline).
-#   2. Vendor the zero-dependency einvoice product into your repo — e.g. at
-#      third_party/einvoice/ (the folder holding einvoice/, examples/, ...).
-#   3. Point the workingDirectory below at wherever you vendored it.
-#   4. Put the invoices to validate under invoices/ (or edit the glob below).
+#   1. Copy this file to azure-pipelines.yml at your repo root (or add the two
+#      steps below into your existing pipeline).
+#   2. Keep the `Install the einvoice validator` step below as it is: after
+#      `python3 -m pip install verifyhash-einvoice`, `python3 -m einvoice.report`
+#      is importable from anywhere in the job — no PYTHONPATH, no
+#      workingDirectory to point anywhere.
+#      ALTERNATIVE — vendor instead of installing from the index. Worth it for
+#      two concrete reasons: air-gapped agents with no PyPI access, and pinning
+#      the exact validated tree inside your own repo. Copy the einvoice product
+#      directory to e.g. third_party/einvoice/ (the folder holding einvoice/,
+#      examples/, ...) and change the install step to
+#      `python3 -m pip install ./third_party/einvoice`; if you cannot run pip
+#      at all, drop the install step and set
+#      `PYTHONPATH: $(Build.SourcesDirectory)/third_party/einvoice` on the
+#      validation step instead.
+#   3. Put the invoices to validate under invoices/ (or edit the glob below).
 # ---------------------------------------------------------------------------
 
 trigger:
@@ -36,20 +53,32 @@ pool:
 steps:
   - checkout: self
 
+  # One line, no PYTHONPATH: this is what makes `python3 -m einvoice.report`
+  # importable in the next step. For the vendored/air-gapped route, swap the
+  # argument for the path you vendored to, e.g. `./third_party/einvoice`.
+  - script: python3 -m pip install verifyhash-einvoice
+    displayName: Install the einvoice validator
+
   # Validate every invoice and stream Azure logging commands to the log. Each
   # file is validated independently so one bad invoice does not hide the rest;
   # `overall` records whether ANY file had a fatal violation so the step can
   # fail at the end. `--format azure` prints one `##vso[task.logissue
   # type=error ...]` per fatal and one `type=warning` per warning/advisory
   # finding, with sourcepath= and code= (the rule id), which the agent renders
-  # as inline build/PR issues.
+  # as inline build/PR issues. The step runs in the sources directory (the
+  # agent's default), so the paths passed in — and therefore the `sourcepath=`
+  # fields — are already repo-relative, which is what the agent needs to anchor
+  # an issue onto the offending file.
   - script: |
       set -u
       overall=0
       # *.xml and *.pdf (Factur-X) invoices; adjust the glob to your layout.
-      for f in $(git ls-files 'invoices/**/*.xml' 'invoices/**/*.pdf'); do
-        python3 -m einvoice.report --format azure "$(Build.SourcesDirectory)/$f" || overall=1
+      # `*` in a git pathspec crosses `/` by default, so 'invoices/*.xml'
+      # already covers both invoices/a.xml and invoices/2026/q1/a.xml. Do NOT
+      # write 'invoices/**/*.xml' here: that form requires at least one
+      # intermediate directory and silently skips top-level invoices.
+      for f in $(git ls-files 'invoices/*.xml' 'invoices/*.pdf'); do
+        python3 -m einvoice.report --format azure "$f" || overall=1
       done
       exit "$overall"
-    workingDirectory: third_party/einvoice   # where you vendored it
     displayName: einvoice conformance issues

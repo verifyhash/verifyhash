@@ -14,16 +14,32 @@
 #                  `contents: read`, no extra action. Good for private repos
 #                  without Advanced Security, or a fast first-pass gate.
 #
-# The validator has ZERO runtime dependencies (Python stdlib only), so there is
-# no `pip install` step: vendor the einvoice package into your repo and run it.
+# GETTING THE VALIDATOR. The released distribution is on PyPI, so the install
+# is one line:
+#     python3 -m pip install verifyhash-einvoice
+# Mind the name: the bare `einvoice` project on PyPI is an unrelated package —
+# always install `verifyhash-einvoice`. Note that ZERO RUNTIME DEPENDENCIES
+# (the validator imports the Python standard library only) is a claim about
+# what gets pulled in ALONGSIDE it, not a claim that no install step exists:
+# pip still has to put the package itself somewhere importable. The upside is
+# that the line above resolves exactly one wheel (~420 KB) and nothing else.
 #
 # ---------------------------------------------------------------------------
 # INSTALL (copy this file into YOUR repo)
 #   1. Copy this file to .github/workflows/invoice-annotations.yml.
-#   2. Vendor the zero-dependency einvoice product into your repo — e.g. at
-#      third_party/einvoice/ (the folder holding einvoice/, examples/, ...).
-#   3. Point PYTHONPATH / the module path below at wherever you vendored it.
-#   4. Put the invoices to validate under invoices/ (or edit the glob below).
+#   2. Keep the "Install the einvoice validator" step below as it is: after
+#      `python3 -m pip install verifyhash-einvoice`, `python3 -m einvoice.report`
+#      is importable from anywhere in the job — no PYTHONPATH, no
+#      working-directory juggling.
+#      ALTERNATIVE — vendor instead of installing from the index. Worth it for
+#      two concrete reasons: air-gapped runners with no PyPI access, and
+#      pinning the exact validated tree inside your own repo. Copy the einvoice
+#      product directory to e.g. third_party/einvoice/ (the folder holding
+#      einvoice/, examples/, ...) and change the install step to
+#      `python3 -m pip install ./third_party/einvoice`; if you cannot run pip
+#      at all, drop the install step and add
+#      `env: {PYTHONPATH: third_party/einvoice}` to the validation step.
+#   3. Put the invoices to validate under invoices/ (or edit the glob below).
 # ---------------------------------------------------------------------------
 
 name: invoice-annotations
@@ -42,19 +58,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # One line, no PYTHONPATH: this is what makes `python3 -m einvoice.report`
+      # importable in the next step. For the vendored/air-gapped route, swap the
+      # argument for the path you vendored to, e.g. `./third_party/einvoice`.
+      - name: Install the einvoice validator
+        run: python3 -m pip install verifyhash-einvoice
+
       # Validate every invoice and stream GitHub annotations to the log. Each
       # file is validated independently so one bad invoice does not hide the
       # rest; `overall` records whether ANY file had a fatal violation so the
       # job can fail at the end. `--format github` prints one `::error` per fatal
       # and one `::warning` per warning/advisory finding, with file= and title=
-      # (the rule id), which the runner renders as inline annotations.
+      # (the rule id), which the runner renders as inline annotations. Running
+      # from the workspace root means the paths passed in — and therefore the
+      # `file=` fields — are already repo-relative, which is what the runner
+      # needs to anchor an annotation onto the diff.
       - name: einvoice conformance annotations
-        working-directory: third_party/einvoice   # where you vendored it
         run: |
           set -u
           overall=0
           # *.xml and *.pdf (Factur-X) invoices; adjust the glob to your layout.
-          for f in $(git -C "$GITHUB_WORKSPACE" ls-files 'invoices/**/*.xml' 'invoices/**/*.pdf'); do
-            python3 -m einvoice.report --format github "$GITHUB_WORKSPACE/$f" || overall=1
+          # `*` in a git pathspec crosses `/` by default, so 'invoices/*.xml'
+          # already covers both invoices/a.xml and invoices/2026/q1/a.xml.
+          # Do NOT write 'invoices/**/*.xml' here: that form requires at least
+          # one intermediate directory and silently skips top-level invoices.
+          for f in $(git ls-files 'invoices/*.xml' 'invoices/*.pdf'); do
+            python3 -m einvoice.report --format github "$f" || overall=1
           done
           exit "$overall"

@@ -3105,26 +3105,37 @@ def render_compare():
       "at 0 divergences</td>"
       "<td>Yes — runs the official Schematron itself</td>"
       "<td>Yes, for the profiles it targets</td></tr>" % n_rules)
-    # Input syntaxes (T-VHCIISELL.1). Strictly factual, and NOT a competitor
-    # claim: the einvoice cell is the dispatch seam einvoice.validate actually
-    # implements (root localname from _CII_ROOT, carried in a data-claim so
-    # test_site.py binds it back to the engine), and the other two cells only
-    # restate what this page already asserts above — that the official
-    # Schematron artifact carries both a UBL and a CII binding (the two legs
-    # our own differential proof runs against), and that Mustangproject's
-    # documented focus is ZUGFeRD / Factur-X hybrid PDFs. Nothing negative and
-    # nothing new about either alternative.
+    # Input syntaxes (T-VHCIISELL.1; hybrid-PDF input added T-VHCMP.1).
+    # Strictly factual, and NOT a competitor claim. The einvoice cell is the
+    # dispatch seam einvoice.validate actually implements (root localname from
+    # _CII_ROOT, carried in a data-claim so test_site.py binds it back to the
+    # engine) PLUS the Factur-X / ZUGFeRD PDF/A-3 route, worded off the
+    # PUBLISHED CLI's own `einvoice --help`: "validate <invoice.xml|
+    # invoice.pdf|->  ... a UBL/CII XML file, a Factur-X/ZUGFeRD PDF/A-3
+    # container (the embedded XML is extracted and graded)". READING a hybrid
+    # PDF is not exclusive to Mustangproject and this row no longer implies it
+    # is; WRITING one still is, which the "Writes / creates invoices" row below
+    # says plainly and which this cell points at. The KoSIT cell only restates
+    # what this page already asserts above — that the official Schematron
+    # artifact carries both a UBL and a CII binding (the two legs our own
+    # differential proof runs against). Nothing negative about either
+    # alternative.
     w("<tr><th>Input syntaxes accepted</th>"
       "<td>Both XRechnung syntaxes, <strong>directly</strong>: UBL&nbsp;2.1 "
       "<code>Invoice</code>&nbsp;/&nbsp;<code>CreditNote</code> and UN/CEFACT "
       'CII <code data-claim="cii-root">rsm:%s</code> — dispatched on the root '
-      "element, no syntax flag, no PDF container needed for a raw CII "
-      "<code>.xml</code></td>"
+      "element, no syntax flag, no wrapper needed for a raw "
+      "<code>.xml</code>. <strong>Also a Factur-X&nbsp;/&nbsp;ZUGFeRD "
+      "PDF/A-3 container</strong>: <code>einvoice validate invoice.pdf</code> "
+      "extracts the embedded XML and grades it with the same rules and the "
+      "same exit codes</td>"
       "<td>The same two syntaxes — the official Schematron artifact carries "
       "both a UBL and a CII binding (the two legs our differential proof runs "
       "against, above)</td>"
-      "<td>The same two syntaxes, with the ZUGFeRD&nbsp;/&nbsp;Factur-X "
-      "hybrid-PDF focus described above</td></tr>" % _h(_CII_ROOT))
+      "<td>The same two syntaxes, and the ZUGFeRD&nbsp;/&nbsp;Factur-X "
+      "hybrid PDFs that are its documented focus — of the three it is the "
+      "only one that also <em>writes</em> them, two rows below</td></tr>"
+      % _h(_CII_ROOT))
     w("<tr><th>Peppol BIS Billing 3.0</th>"
       '<td><strong>No</strong> — only the <span data-claim="peppol-count">'
       "%d</span> <code>PEPPOL-EN16931-R*</code> rules KoSIT vendors inside "

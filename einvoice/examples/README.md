@@ -234,6 +234,87 @@ It exits **0** and reports `"valid": true` with `"fatal_count": 0` (and
 `BR-DE-TMP-32`, the delivery-date advisory — which is exactly the point of the
 severity split: advisory findings do not make an invoice invalid.
 
+## Example: `validate_in_process.py` — the same invoice, no subprocess
+
+Both walkthroughs above shell out to the command line. If you are writing the
+billing code yourself, you usually do not want a subprocess at all: you want the
+verdict as a Python object, inside the request or job that already has the
+invoice in hand. That is what
+[`validate_in_process.py`](validate_in_process.py) shows — the *same*
+`01-missing-fields/broken.xml`, graded by an `import` instead of a CLI call, so
+there is no JVM to start, no process to spawn, no service to call, and no
+invoice leaving your machine.
+
+That last point is the whole reason this route exists. The established EN 16931
+conformance validators are good tools, but they are Java: the official KoSIT
+validator runs Schematron on Saxon, and Mustangproject is a Java library. From a
+Python backend you reach them through a subprocess, a JNI bridge, or an HTTP
+wrapper service. `einvoice` is a Python package, so from Python it is a function
+call.
+
+### 1. The code
+
+```python
+import einvoice
+
+result = einvoice.validate_file("examples/01-missing-fields/broken.xml",
+                                profile="xrechnung")
+
+print("valid:", result.valid, "  violations:", len(result.violations))
+for v in result.violations:
+    print("  -", v.rule_id, "[%s]" % v.severity, v.message)
+```
+
+`profile` is an explicit argument that decides whether the German `BR-DE-*`
+rules run: `"xrechnung"` applies them, and the default `"en16931"` checks the
+European core rules only — under which this same file is **valid**, because the
+two things it is missing are required by the German CIUS, not by EN 16931.
+Pass the profile you actually have to send, as the script does.
+
+### 2. Run it
+
+```console
+$ python3 examples/validate_in_process.py
+```
+
+(from the `einvoice/` directory, no arguments). It validates the broken invoice
+and then the corrected one and prints exactly this:
+
+```text
+the broken invoice: examples/01-missing-fields/broken.xml  (profile=xrechnung)
+  valid: False   violations: 3
+  - BR-DE-2 [fatal] The group 'SELLER CONTACT' (BG-6) must be transmitted.
+  - BR-DE-15 [fatal] The element 'Buyer reference' (BT-10) must be transmitted.
+  - BR-DE-TMP-32 [information] The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line.
+
+the corrected invoice: examples/01-missing-fields/fixed.xml  (profile=xrechnung)
+  valid: True   violations: 1
+  - BR-DE-TMP-32 [information] The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line.
+
+Both results came from einvoice.validate_file() in this process — no
+subprocess, no service call. Contract: ../API.md
+```
+
+Same two fatal rules the CLI reported in the first example, same ids. Note that
+`fixed.xml` is `valid: True` with one violation still listed: `.violations`
+carries every finding, and only **fatal** ones clear `.valid`, so gate on
+`.valid` (or on `einvoice.fails_at(result, "warning")`) rather than on
+`len(result.violations) == 0`.
+
+The script exits **0** in both cases on purpose — it is a demonstration, not a
+check. Its output is pinned by `test_examples_embed.py`, which re-runs it and
+fails the build if the block above stops matching.
+
+### 3. Where the real contract is written down
+
+This section is a teaser, not the reference. [`../API.md`](../API.md) is the
+contract: the nine public names, the `Result` and violation shapes,
+`validate_bytes` and file-like objects for invoices you never write to disk,
+`validate_batch` for a directory, `fails_at` for severity gating,
+`capabilities()` for build introspection, a recipe for embedding the checker in
+your own test suite, and the stability policy that says when those names may
+change. Read it before you depend on any of them.
+
 ## Regenerating and checking the reports
 
 The committed `report.json` files are produced by the real engine, so they

@@ -89,12 +89,15 @@ from xml.sax.saxutils import escape, quoteattr
 
 from xml.etree import ElementTree as ET
 
-from .validate import validate_file, validate_root, PROFILES, _severity
+from .validate import (validate_file, validate_root, PROFILES, _severity,
+                       CII_ROOT_LOCALNAME as _CII_ROOT_LOCALNAME)
 from .parser import NotWellFormed, parse_file
 from ._xmlsec import _safe_fromstring
 from .remediation import load_catalog, resolve_message, SUPPORTED_LANGS
 from . import remediation as _remediation
 from . import pdf_container
+from . import parser as _parser
+from . import parser_cii as _parser_cii
 from . import syntax_binding_eval as _sbe
 
 #: Bump when the report shape changes in a way a consumer must notice.
@@ -215,6 +218,19 @@ REPORT_SCHEMA = {
                  "'valid' is then false and 'violations' is empty.",
         "message": "present ONLY alongside 'error': the parser's / extractor's "
                    "human message.",
+        "profile_declaration_notice": "OPTIONAL, additive (v1, non-breaking): "
+            "present ONLY when the document's own BT-24 CustomizationID "
+            "declares the XRechnung CIUS while this run graded it under "
+            "profile 'en16931' — i.e. the one direction in which the profile "
+            "choice DROPS rules the document asked for and can yield a false "
+            "pass. An object with 'declared_customization_id' (the URN "
+            "verbatim), 'declared_profile' ('xrechnung'), 'profile_used' "
+            "('en16931') and 'message' (one human sentence). Advisory only: it "
+            "never changes 'valid', the counts, the violations array or the "
+            "exit code. Absent in every other case, including the reverse "
+            "direction (a plain EN 16931 document graded under 'xrechnung' "
+            "only gains findings, which are visible and cannot hide a "
+            "failure).",
     },
     "violation_record": {
         "rule": "the rule id, e.g. 'BR-DE-15' (from Violation.rule_id). For "
@@ -286,6 +302,153 @@ REPORT_SCHEMA = {
 VIOLATION_KEYS = ("rule", "severity", "message", "field",
                   "title", "fix_hint", "terms", "location",
                   "element")
+
+
+# --------------------------------------------------------------------------- #
+# PROFILE-DECLARATION NOTICE (T-VHPROF.2)
+# --------------------------------------------------------------------------- #
+#
+# WHAT IT IS AND WHY IT IS A NOTICE, NOT AN OVERRIDE
+# --------------------------------------------------
+# The two profiles this tool grades with are NESTED, not alternative:
+# ``xrechnung`` IS ``en16931`` plus the German BR-DE-* CIUS layer (see
+# validate.validate_root — the CIUS rules are appended AFTER the core rules,
+# never instead of them). So the two directions are not symmetric:
+#
+#   * A document whose own BT-24 CustomizationID declares the XRechnung CIUS,
+#     graded under ``--profile en16931``, has the BR-DE-* rules IT ASKED FOR
+#     silently dropped. The output can then say ``valid: true`` / exit 0 for a
+#     document a German receiver will reject. MEASURED at 2ea3bbe:
+#     ``python3 -m einvoice.report --profile en16931
+#     examples/01-missing-fields/broken.xml`` -> valid=true, violation_count=0,
+#     exit 0, while the SAME file under ``--profile xrechnung`` is valid=false
+#     with 2 fatals (BR-DE-2, BR-DE-15). That is a FALSE PASS, and it is the
+#     harm this notice exists to make impossible to walk into unknowingly.
+#
+#   * The reverse — a document declaring plain EN 16931, graded under
+#     ``--profile xrechnung`` — only ADDS findings. Extra findings are visible
+#     in the output and can never turn a fail into a pass, so there is nothing
+#     to warn about and we stay SILENT. That asymmetry is not a shortcut: it is
+#     precisely what keeps this quiet on the 32 plain-EN-16931 CEN corpus
+#     documents at BOTH profiles (pinned in test_profile_notice.py).
+#
+# WHAT IT DELIBERATELY DOES NOT DO
+# --------------------------------
+# It does NOT switch the profile, does NOT touch ``valid``, and does NOT move
+# any exit code. An exit code is a contract a CI pipeline is wired to; a run
+# that starts grading with a bigger rule set because of a string inside the
+# document would break builds silently, which is the same class of harm in the
+# other direction. The user asked for ``en16931``; they get ``en16931``, plus
+# one sentence telling them what that choice cost them on THIS document.
+#
+# ONE IMPLEMENTATION, THREE SURFACES
+# ----------------------------------
+# The whole finding behind this task is that two entry points disagreed, so the
+# decision lives in exactly one function (:func:`profile_declaration_notice`),
+# reached by ``build_report`` (the ``python3 -m einvoice.report`` surfaces),
+# by ``_report_from_invoice_bytes`` (``einvoice.validate_bytes`` and the
+# Factur-X/ZUGFeRD PDF container path) and by ``einvoice.cli``'s ``validate``
+# (human stderr line + ``--json`` key). The URN->token mapping is not
+# re-derived either: it is ``pdf_container.canonical_profile``, the same mapper
+# the container's FX-CONTAINER-PROFILE consistency check uses.
+
+#: Top-level report key carrying the notice. Present ONLY when the notice
+#: fires — the same conditional-key discipline ``error``/``message`` follow —
+#: so every report the notice does NOT apply to stays byte-identical to what
+#: this tool emitted before the notice existed.
+PROFILE_NOTICE_KEY = "profile_declaration_notice"
+
+#: The one sentence, in one place, used verbatim by every surface. ``%s`` args:
+#: the declared CustomizationID (verbatim, as the document wrote it), then the
+#: profile the run actually graded under.
+PROFILE_NOTICE_MESSAGE = (
+    "document declares CustomizationID %s, which is the XRechnung CIUS, but "
+    "this run graded it under profile %s — the BR-DE-* rules the document "
+    "itself asks for were NOT applied, so a pass here does not mean the "
+    "document is XRechnung-conformant; re-run with --profile xrechnung to "
+    "check the rule set it declares"
+)
+
+
+def declared_customization_id(root):
+    """The BT-24 *Specification identifier* the document ``root`` declares, or
+    ``None`` when it declares none / cannot be read.
+
+    NO NEW PARSING: this reads ``inv.customization_id`` off the model the
+    shipped parsers already populate on both syntaxes —
+    ``einvoice.parser.build_model`` for UBL (``cbc:CustomizationID``) and
+    ``einvoice.parser_cii.build_model`` for CII
+    (``rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID``).
+    Dispatch is by root localname, the same test ``validate.validate_root``
+    makes.
+
+    Degrades to ``None`` on ANY parser trouble rather than raising: this
+    function only ever decides whether to add an advisory sentence, so it must
+    not be able to turn a gradable document into a traceback. ``None`` means
+    "no notice", which is the safe direction (silence never invents a claim).
+    """
+    try:
+        if _parser._localname(root.tag) == _CII_ROOT_LOCALNAME:
+            inv = _parser_cii.build_model(root)
+        else:
+            inv = _parser.build_model(root)
+    except Exception:                                  # pragma: no cover - defensive
+        return None
+    value = getattr(inv, "customization_id", None)
+    return value or None
+
+
+def profile_declaration_notice(customization_id, profile):
+    """Return the notice dict for a document declaring ``customization_id``
+    graded under ``profile``, or ``None`` when there is nothing to say.
+
+    Fires iff ``canonical_profile(customization_id) == "XRECHNUNG"`` and the
+    run's profile is ``"en16931"`` — i.e. iff the document's own BT-24 declares
+    a CIUS STRICTER than the rule set it is being graded with, which is the one
+    direction that can produce a false pass (see the block comment above).
+    Every other combination — including the reverse direction, an unrecognised
+    URN, and a document with no BT-24 at all — returns ``None``.
+
+    The returned dict names BOTH the declared CustomizationID verbatim and the
+    profile actually used, so the sentence is actionable without a second
+    lookup.
+    """
+    if not customization_id or profile != "en16931":
+        return None
+    if pdf_container.canonical_profile(customization_id) != "XRECHNUNG":
+        return None
+    return {
+        "declared_customization_id": customization_id,
+        # The canonical mapper's token, lowercased into the SAME vocabulary
+        # ``--profile`` uses, so the reader can paste it straight onto the
+        # command line.
+        "declared_profile": "xrechnung",
+        "profile_used": profile,
+        "message": PROFILE_NOTICE_MESSAGE % (customization_id, profile),
+    }
+
+
+def profile_notice_for_root(root, profile):
+    """Convenience seam: :func:`declared_customization_id` +
+    :func:`profile_declaration_notice` over an already-parsed ``root``.
+
+    Every caller (this module's two report builders and ``einvoice.cli``'s
+    ``validate``) goes through THIS function, so there is one code path and no
+    possibility of the entry points disagreeing again.
+    """
+    return profile_declaration_notice(declared_customization_id(root), profile)
+
+
+def attach_profile_notice(report, root, profile):
+    """Add :data:`PROFILE_NOTICE_KEY` to ``report`` in place iff the notice
+    fires, and return ``report``.
+
+    Conditional-key by design (see :data:`PROFILE_NOTICE_KEY`).
+    """
+    notice = profile_notice_for_root(root, profile)
+    if notice is not None:
+        report[PROFILE_NOTICE_KEY] = notice
+    return report
 
 
 def _remediation_catalog():
@@ -447,8 +610,18 @@ def _report_from_invoice_bytes(xml_bytes, source, profile,
     # ONE dispatch for every surface (see validate.validate_root): CII through
     # the CII engine, UBL through the UBL engine, anything else -> S-ROOT.
     result = validate_root(root, profile=profile)
-    return _report_from_violations(
-        list(result.violations) + extra, source, profile)
+    # The profile-declaration notice rides along on THIS path too, and that is
+    # deliberate rather than an oversight: a Factur-X/ZUGFeRD PDF whose embedded
+    # CII declares the XRechnung CIUS, graded under --profile en16931, drops the
+    # BR-DE-* layer exactly the way a bare XML file does. It is also consistent
+    # with what the container already does one layer up — pdf_container's
+    # FX-CONTAINER-PROFILE finding compares the XMP-declared profile against the
+    # CII-declared one through the SAME canonical_profile mapper. So no
+    # special-casing here: same helper, same sentence, same conditional key.
+    return attach_profile_notice(
+        _report_from_violations(list(result.violations) + extra,
+                                source, profile),
+        root, profile)
 
 
 def syntax_binding_section(root):
@@ -553,7 +726,10 @@ def build_report(path, profile="xrechnung"):
     # fatal violation. Surfaced under a SEPARATE top-level key so the `violations`
     # array, its counts, and every existing consumer stay byte-identical.
     sb = syntax_binding_section(root)
-    return {
+    # Additive advisory key, appended LAST and only when it fires: it never
+    # touches `valid`, the counts, the violations array or the exit code — see
+    # the PROFILE-DECLARATION NOTICE block comment above.
+    return attach_profile_notice({
         "report_version": REPORT_VERSION,
         "schema": REPORT_SCHEMA_ID,
         "source": path,
@@ -564,7 +740,7 @@ def build_report(path, profile="xrechnung"):
         "violation_count": len(records),
         "violations": records,
         **sb,
-    }
+    }, root, profile)
 
 
 #: File extensions collected in directory / batch mode. ``.xml`` is the plain
@@ -1064,6 +1240,14 @@ def build_text(report, lang="en"):
         tail = " (%d warning%s)" % (wc, "" if wc == 1 else "s") if wc else ""
         head = "PASS  %s  conformant%s" % (src, tail)
     lines = [head]
+    notice = report.get(PROFILE_NOTICE_KEY)
+    if notice:
+        # INDENTED, like every per-finding line, so the verdict token stays the
+        # first thing on the first line and `grep '^PASS'`/`grep '^FAIL'` keep
+        # meaning exactly what they meant before. Not a violation line: it has
+        # no severity bracket and no rule id, because it is not a finding — it
+        # is a statement about which rule set ran.
+        lines.append("  note: %s" % notice["message"])
     catalog = _remediation_catalog()
     for v in report.get("violations", []):
         field = v.get("field")
@@ -1106,7 +1290,9 @@ REPORT_BATCH_SCHEMA = {
         "violation_count": "int — total violations of every severity, summed.",
         "failed_file_count": "int — files that errored OR carry >=1 fatal.",
         "files": "array of per-file single-file report dicts (each UNCHANGED, "
-                 "including its own 'source'); schema '%s'." % REPORT_SCHEMA_ID,
+                 "including its own 'source' and, where it fires, its own "
+                 "optional 'profile_declaration_notice'); schema '%s'."
+                 % REPORT_SCHEMA_ID,
         "note": "present ONLY when file_count == 0: the literal 'no invoice "
                 "files found' (an empty directory is reported honestly, not as "
                 "a fake pass).",

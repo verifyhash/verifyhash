@@ -172,6 +172,30 @@
     "message": {
       "description": "Present ONLY alongside 'error': the parser's / extractor's human message.",
       "type": "string"
+    },
+    "profile_declaration_notice": {
+      "description": "OPTIONAL, additive within v1 (so the $id and the 'schema' const are UNCHANGED): present ONLY when the document's own BT-24 CustomizationID declares the XRechnung CIUS while this run graded it under profile 'en16931'. That is the one direction in which the profile choice silently DROPS rules the document itself asked for (the profiles are nested: 'xrechnung' is 'en16931' plus the BR-DE-* layer), so it is the one direction that can yield a false pass. The reverse direction only ADDS visible findings and is deliberately silent, so this key never appears under profile 'xrechnung'. Purely advisory: it does not change 'valid', the counts, the 'violations' array or the process exit code.",
+      "type": "object",
+      "required": ["declared_customization_id", "declared_profile", "profile_used", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "declared_customization_id": {
+          "description": "The BT-24 Specification identifier URN verbatim, exactly as the document wrote it (e.g. 'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0').",
+          "type": "string"
+        },
+        "declared_profile": {
+          "description": "The profile that CustomizationID maps to, in the --profile vocabulary. Always 'xrechnung' today, because that is the only stricter-than-the-run declaration this notice fires on.",
+          "enum": ["xrechnung"]
+        },
+        "profile_used": {
+          "description": "The profile the run actually graded with. Always 'en16931' while this notice is present.",
+          "enum": ["en16931"]
+        },
+        "message": {
+          "description": "One human sentence naming BOTH the declared CustomizationID and the profile actually used, and pointing at the re-run that applies the declared rule set.",
+          "type": "string"
+        }
+      }
     }
   }
 }

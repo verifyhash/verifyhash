@@ -651,6 +651,22 @@ def _canonical_profile(value):
     return None
 
 
+#: PUBLIC alias of :func:`_canonical_profile` — same function object, same
+#: behaviour, no second URN->token table anywhere in the package.
+#:
+#: The mapper stopped being container-private the moment a NON-container caller
+#: needed it: :func:`einvoice.report.profile_declaration_notice` has to decide
+#: whether a plain-XML document's own BT-24 declares the XRechnung CIUS, and
+#: that is exactly the question this function already answers for the XMP /
+#: CII declarations inside a Factur-X PDF. Re-deriving it there would give the
+#: project two ways to read one URN, which is the bug class this alias exists
+#: to prevent. Exported under a name without the leading underscore so the
+#: cross-module import is an intended contract rather than private-reach; the
+#: existing container call sites and ``test_facturx_profile_scope.py``
+#: deliberately keep calling ``_canonical_profile`` and are untouched.
+canonical_profile = _canonical_profile
+
+
 # --------------------------------------------------------------------------- #
 # Embedded-file stream decoding
 # --------------------------------------------------------------------------- #

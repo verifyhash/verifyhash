@@ -96,6 +96,62 @@ Programmatic entry point: `einvoice.report.build_report(path, profile='xrechnung
 | `syntax_binding_warning_count` | int | *(additive, `v1`)* Number of `warning` syntax-binding findings (reported, non-blocking). |
 | `error`           | string      | Present **only** when the input is not well-formed XML: the code `not-well-formed`. `valid` is then `false` and `violations` is empty. |
 | `message`         | string      | Present **only** alongside `error`: the parser's human message. |
+| `profile_declaration_notice` | object | *(additive, `v1`)* Present **only** when the document's own BT-24 `CustomizationID` declares the XRechnung CIUS while the run graded it under `--profile en16931`. See below. |
+
+### Optional `profile_declaration_notice` (additive, `v1`)
+
+The two profiles are **nested**, not alternative: `xrechnung` is `en16931` *plus*
+the German BR-DE-\* CIUS layer. So grading a document that declares XRechnung in
+its own BT-24 under `--profile en16931` silently drops the rules the document
+asked for, and the report can then say `"valid": true` for an invoice a German
+receiver will reject. Measured on `examples/01-missing-fields/broken.xml`, whose
+BT-24 is `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0`:
+
+| invocation | `valid` | `violation_count` | exit |
+|------------|---------|-------------------|------|
+| `--profile en16931`   | `true`  | 0 | 0 |
+| `--profile xrechnung` | `false` | 2 (`BR-DE-2`, `BR-DE-15`) | 1 |
+
+This key is the sentence that makes that difference visible. It fires **only** in
+that direction. The reverse — a document declaring plain EN 16931 graded under
+`--profile xrechnung` — only *adds* findings, which are already visible in
+`violations` and can never hide a failure, so it stays silent.
+
+```json
+"profile_declaration_notice": {
+  "declared_customization_id": "urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0",
+  "declared_profile": "xrechnung",
+  "profile_used": "en16931",
+  "message": "document declares CustomizationID urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0, which is the XRechnung CIUS, but this run graded it under profile en16931 — ..."
+}
+```
+
+| field | type | meaning |
+|-------|------|---------|
+| `declared_customization_id` | string | The BT-24 URN **verbatim**, as the document wrote it. |
+| `declared_profile` | string | The profile that URN maps to, in the `--profile` vocabulary. Always `xrechnung` today. |
+| `profile_used` | string | The profile the run actually graded with. Always `en16931` while this key is present. |
+| `message` | string | One human sentence naming both, and the re-run that applies the declared rule set. |
+
+**It is advisory and nothing more.** It does **not** switch the profile, does not
+change `valid`, does not change any count, and does not move any exit code — an
+exit code is a CI contract, and a run that started grading with a larger rule set
+because of a string inside the document would break builds just as silently as
+the false pass it is warning about. Honest limit: the notice can only see what
+BT-24 *declares*. A document that omits BT-24 entirely, or declares a CIUS this
+build does not recognise, gets no notice — silence here means "nothing detected",
+not "nothing wrong".
+
+The same key, with the identical value, is emitted by:
+
+* `python3 -m einvoice.report --format json` (and inside each `files[]` entry of
+  the batch document);
+* `einvoice validate --json`;
+* the Factur-X/ZUGFeRD PDF path, whose embedded CII carries its own BT-24;
+
+and `--format text` renders it as one indented `note:` line under the verdict.
+`einvoice validate` without `--json` prints it as a single `note:` line on
+**stderr**, so stdout still begins with `PASS:`/`FAIL:` and stays parseable.
 
 ### Syntax-binding fields on `einvoice validate --json`
 

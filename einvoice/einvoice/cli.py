@@ -273,6 +273,7 @@ from .parser import NotWellFormed, parse_file
 from .receipt import build_receipt, canonical_json, _sha256_hex
 from .report import (
     syntax_binding_section,
+    profile_notice_for_root, PROFILE_NOTICE_KEY,
     build_batch_report, build_batch_report_from_files,
     batch_exit_code, build_batch_text,
     REPORT_FORMATS, BATCH_FORMATS,
@@ -2220,7 +2221,29 @@ def _main(argv=None):
         # raise NotWellFormed. _invoice_input hands it a FRESH reader over the
         # same bytes, so a PDF container is re-read from the already-extracted
         # attachment rather than from disk (the file is opened exactly once).
-        sb = syntax_binding_section(parse_file(_invoice_input(path, pdf_xml)))
+        root = parse_file(_invoice_input(path, pdf_xml))
+        sb = syntax_binding_section(root)
+
+        # PROFILE-DECLARATION NOTICE (T-VHPROF.2). Computed by the SINGLE
+        # decision function in einvoice.report — the whole point of that task
+        # was that this entry point and `python3 -m einvoice.report` disagreed
+        # about a document declaring the XRechnung CIUS while being graded under
+        # --profile en16931, so there is no second implementation here, only a
+        # call. Advisory only: it does not touch `result`, `valid` or the exit
+        # code, which stay driven solely by fatal business-rule violations.
+        profile_notice = profile_notice_for_root(root, profile)
+
+        # HUMAN SURFACE: exactly ONE line, on STDERR, following the precedent
+        # report.BASELINE_PROFILE_UNCHECKED already set for "we could not check
+        # what you probably meant". STDERR is deliberate and not squeamishness:
+        # test_stdout_purity.py pins stdout as a parseable document per format,
+        # and the verdict line must stay the first thing on stdout and must
+        # still start with "PASS:". It is NOT suppressed by --quiet: --quiet
+        # silences the human SUMMARY on stdout, and a CI run that opted into
+        # quiet is precisely the run that would otherwise never learn its
+        # invoice asked for a rule set that was never applied.
+        if profile_notice is not None and not as_json:
+            sys.stderr.write("note: %s\n" % profile_notice["message"])
 
         if as_json:
             out = result.to_dict(source=display_path)
@@ -2228,6 +2251,11 @@ def _main(argv=None):
             # existing result shape; the original keys and their values stay
             # byte-identical.
             out.update(sb)
+            # Same conditional key, same dict, same sentence as the report
+            # document carries — so one consumer parser reads either surface
+            # (pinned by test_json_surface_parity.py).
+            if profile_notice is not None:
+                out[PROFILE_NOTICE_KEY] = profile_notice
             sys.stdout.write(json.dumps(out, indent=2) + "\n")
         elif not quiet:
             if result.ok:

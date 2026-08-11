@@ -887,6 +887,22 @@ def _syntax_sentence(syntax):
     return ""
 
 
+def _syntax_cell(syntax):
+    """The compact Syntax value for one rule index row (pure).
+
+    Same vocabulary as :func:`_syntax_sentence` on the per-rule pages — the
+    short :data:`_SYNTAX_SHORT` spellings, joined by the same "and" the
+    sentence uses for the "both" population — so the hub cell and the rule page
+    cannot drift into two different names for one syntax. A rule the export
+    does not cover renders the page's neutral placeholder rather than a guess.
+    """
+    if syntax == "both":
+        return "%s and %s" % (_SYNTAX_SHORT["ubl"], _SYNTAX_SHORT["cii"])
+    if syntax in _SYNTAX_SHORT:
+        return _SYNTAX_SHORT[syntax]
+    return "—"
+
+
 def _binding_artifact(binding):
     """``"<suite> <version>"`` read VERBATIM from one bindings entry."""
     return " ".join(part for part in ((binding.get("suite") or "").strip(),
@@ -4175,7 +4191,7 @@ table.ruletab tbody tr:target { outline: 2px solid #0969da;
 # Column headers of the rule table, in render order. One place to change, used
 # for the <thead> row of EVERY family section.
 _HUB_COLUMNS = ("Rule", "Requirement", "Severity", "Profile", "Family",
-                "BT/BG terms", "XML location")
+                "Syntax", "BT/BG terms", "XML location")
 
 
 def render_hub(catalog):
@@ -4229,6 +4245,15 @@ def render_hub(catalog):
     profiles = {rid: _profile_of(rid, entry) for rid, entry in catalog.items()}
     n_en = sum(1 for v in profiles.values() if v == "en16931")
     n_xr = sum(1 for v in profiles.values() if v == "xrechnung")
+    # Syntax split, DERIVED at render time by joining export/rules.json on rule
+    # id (the ONE place the per-syntax binding is published; the remediation
+    # catalog carries no syntax field). Never typed as a literal, so the
+    # sentence below and the Syntax column cannot disagree with the export.
+    syntaxes = {rid: (_EXPORT_RULES.get(rid) or {}).get("syntax", "")
+                for rid in catalog}
+    n_both = sum(1 for v in syntaxes.values() if v == "both")
+    n_ubl = sum(1 for v in syntaxes.values() if v == "ubl")
+    n_cii = sum(1 for v in syntaxes.values() if v == "cii")
 
     title = "EN 16931 / XRechnung rule index — einvoice rule reference"
     description = ("Every EN 16931 / XRechnung business rule the einvoice "
@@ -4260,8 +4285,14 @@ def render_hub(catalog):
       "%d information — across %d families. Family headings are the standard "
       "EN 16931 / XRechnung rule-family labels; every cell below is rendered "
       "from the remediation catalog the engine itself validates against. "
+      "The bindings are not uniform: %d of the %d bind both invoice syntaxes, "
+      "%d of the %d bind %s only and %d of the %d bind %s only, as published "
+      "per rule id in <code>export/rules.json</code> and shown in the Syntax "
+      "column. "
       '<a href="../index.html">Back to the overview</a>.</p>'
-      % (n, fatal, warn, info, len(groups)))
+      % (n, fatal, warn, info, len(groups),
+         n_both, n, n_ubl, n, _SYNTAX_SHORT["ubl"], n_cii, n,
+         _SYNTAX_SHORT["cii"]))
     # How to READ the table, plus the one thing a reader cannot derive from the
     # cells: where the profile column comes from. Counts are derived above.
     w("<p><strong>Profile</strong> says which artifact asserts the rule: "
@@ -4272,9 +4303,14 @@ def render_hub(catalog):
       "<strong>Severity</strong> is what the engine does: <code>fatal</code> "
       "fails the run, <code>warning</code> and <code>information</code> are "
       "reported without failing it unless you raise the threshold. "
+      "<strong>Syntax</strong> is which invoice syntax the rule binds, joined "
+      "on rule id from <code>export/rules.json</code>: a cell naming both "
+      "%s and %s means the rule fires against either, a cell naming one means "
+      "it fires only against that one — so a shop that emits a single syntax "
+      "can see which rows are its own. "
       "<strong>XML location</strong> is the element the rule is anchored to, "
       "written as the UBL/CII path fragment the report prints.</p>"
-      % (n_en, n_xr))
+      % (n_en, n_xr, _SYNTAX_SHORT["ubl"], _SYNTAX_SHORT["cii"]))
     # Deep-linking is the whole point of the consolidation: say it once, plainly.
     w("<p>Every row has a stable anchor equal to its rule id, so "
       "<code>%s#BR-DE-15</code> opens this page at that rule — usable in a "
@@ -4324,11 +4360,13 @@ def render_hub(catalog):
               '<td class="sevcell">%s</td>'
               '<td class="profcell">%s</td>'
               '<td class="famcell"><a href="#%s">%s</a></td>'
+              '<td class="syncell">%s</td>'
               '<td class="terms">%s</td>'
               '<td class="loc">%s</td>'
               "</tr>"
               % (_h(rid), _h(rid), _h(rid), _h(rtitle), _h(sev),
-                 _h(profiles[rid]), _h(fam), _h(fam), _h(terms), loc_cell))
+                 _h(profiles[rid]), _h(fam), _h(fam),
+                 _h(_syntax_cell(syntaxes[rid])), _h(terms), loc_cell))
         w("</tbody>")
         w("</table>")
         w("</div>")

@@ -569,18 +569,65 @@ einvoice validate-batch <dir|glob> [--json] [--quiet] [--profile=en16931|xrechnu
 python3 -m pip install /path/to/einvoice     # zero runtime dependencies
 ```
 
-**c) embed in-process** — vendor the bare `einvoice/` package directory (the
-pure-Python package alone, no corpus needed at runtime) or pip-install it,
-then:
+**c) embed in-process** — `python3 -m pip install verifyhash-einvoice` (form
+`b)` above), then `import` it. This is the route the whole product exists for:
+the check runs in your interpreter, with no subprocess, no JVM and no upload.
+Run the block below from a checkout's `einvoice/` directory so the sample
+invoice path resolves:
 
 ```python
 from einvoice import validate_file, NotWellFormed
 
-result = validate_file("invoice.xml", profile="xrechnung")
-if not result.ok:
-    for v in result.violations:          # each: rule_id, message, element
-        print(v.rule_id, v.message)      # e.g. "BR-DE-15 The element ..."
+path = "examples/01-missing-fields/broken.xml"
+result = validate_file(path, profile="xrechnung")
+print(result.ok, len(result.violations))   # False 3
+for v in result.violations[:2]:            # each: rule_id, message, element
+    print(v.rule_id, v.message)
+# BR-DE-2 The group 'SELLER CONTACT' (BG-6) must be transmitted.
+# BR-DE-15 The element 'Buyer reference' (BT-10) must be transmitted.
 ```
+
+Those three comment lines are pasted from an actual run, not typed: the
+snippet was executed against the **published 0.2.9 wheel** in a fresh
+`python3 -m venv` with this source tree off `sys.path`. The tree's unreleased
+0.2.10 prints the same three lines from the same three signatures, so nothing
+documented here is ahead of what PyPI will actually give you.
+
+There are **three document entry points**, not one, and the two ways they
+disagree are both places to get bitten:
+
+| call | give it | you get back | default `profile` |
+|---|---|---|---|
+| `validate_file(path, profile='en16931')` | a path, an `os.PathLike`, or an open binary file object | a `Result` (`.ok`, `.valid`, `.violations`) | `en16931` |
+| `validate_root(root, profile='en16931')` | an `xml.etree` `Element` you have already parsed | a `Result` | `en16931` |
+| `validate_bytes(data, filename=None, profile='xrechnung')` | the raw `bytes` of one invoice | a plain **`dict`** — the same object `--json` prints, *not* a `Result` | `xrechnung` |
+
+Pick `validate_file` when the invoice is on disk or arrives as a stream;
+`validate_root` when your code already holds the parsed tree and you would
+rather not parse it twice; `validate_bytes` when the invoice arrives over the
+wire as a payload and you want the JSON report shape straight back. The two
+asymmetries, stated plainly because neither is guessable: `validate_bytes`
+alone **returns a `dict`**, so its results are `result["valid"]` and
+`result["violations"]`, never `.ok` / `.violations`; and `validate_bytes` alone
+**defaults to `profile='xrechnung'`**, while `validate_file` and
+`validate_root` default to plain `en16931`. All three raise `NotWellFormed`
+when the input is not parseable XML (the CLI's exit code 3).
+
+The full embedding contract — every public name, the `Result` shape, plus
+`validate_batch`, `fails_at` and `capabilities` — is
+[`API.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/API.md);
+it is not duplicated here. A runnable, gated version of the snippet above,
+which grades the broken invoice and then the corrected one, is
+[`examples/validate_in_process.py`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/examples/validate_in_process.py) —
+[`examples/README.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/examples/README.md)
+shows its real output and `test_examples_embed.py` re-runs it on every build so
+the two cannot drift apart.
+
+*Alternative to pip: vendoring.* If you cannot install from a package index,
+copy the bare `einvoice/` package directory into your own tree — the pure-Python
+package alone, no corpus needed at runtime — or install a checkout with form
+`b2)` above. The `import` line and everything after it are identical either way;
+this is the air-gapped-CI / exact-pin answer, not the default one.
 
 `--profile=xrechnung` layers the 55 German `BR-DE-*`/`BR-DE-CVD-*`/
 `BR-TMP-*`/`BR-DEX-*` rules on top of the core (default profile: core only).

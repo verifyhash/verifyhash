@@ -593,25 +593,40 @@ snippet was executed against the **published 0.2.9 wheel** in a fresh
 0.2.10 prints the same three lines from the same three signatures, so nothing
 documented here is ahead of what PyPI will actually give you.
 
-There are **three document entry points**, not one, and the two ways they
-disagree are both places to get bitten:
+There are **three document entry points**, not one, and the three ways they
+disagree are all places to get bitten:
 
 | call | give it | you get back | default `profile` |
 |---|---|---|---|
 | `validate_file(path, profile='en16931')` | a path, an `os.PathLike`, or an open binary file object | a `Result` (`.ok`, `.valid`, `.violations`) | `en16931` |
 | `validate_root(root, profile='en16931')` | an `xml.etree` `Element` you have already parsed | a `Result` | `en16931` |
-| `validate_bytes(data, filename=None, profile='xrechnung')` | the raw `bytes` of one invoice | a plain **`dict`** — the same object `--json` prints, *not* a `Result` | `xrechnung` |
+| `validate_bytes(data, filename=None, profile='xrechnung')` | the raw `bytes` of one invoice | a plain **`dict`** report, *not* a `Result` | `xrechnung` |
 
 Pick `validate_file` when the invoice is on disk or arrives as a stream;
 `validate_root` when your code already holds the parsed tree and you would
 rather not parse it twice; `validate_bytes` when the invoice arrives over the
-wire as a payload and you want the JSON report shape straight back. The two
-asymmetries, stated plainly because neither is guessable: `validate_bytes`
-alone **returns a `dict`**, so its results are `result["valid"]` and
-`result["violations"]`, never `.ok` / `.violations`; and `validate_bytes` alone
-**defaults to `profile='xrechnung'`**, while `validate_file` and
-`validate_root` default to plain `en16931`. All three raise `NotWellFormed`
-when the input is not parseable XML (the CLI's exit code 3).
+wire as a payload and you want a report dict straight back. The three
+asymmetries, stated plainly because none of them is guessable:
+
+1. **Return type.** `validate_bytes` alone returns a `dict`, so its results are
+   `result["valid"]` and `result["violations"]`, never `.ok` / `.violations`.
+   Its `violations` entries are the same per-violation dicts the CLI's `--json`
+   emits (`rule`, `message`, `element`, `severity`, `fix_hint`, …), but the two
+   reports are *not* the same object at the top level: `validate_bytes` adds
+   `profile`, `schema`, `fatal_count`, `warning_count` and `report_version`,
+   while `--json` instead carries the `syntax_bindings` block. Do not write
+   code that assumes one shape and feeds it the other.
+2. **Default profile.** `validate_bytes` alone **defaults to
+   `profile='xrechnung'`**, while `validate_file` and `validate_root` default
+   to plain `en16931`. Pass `profile=` explicitly and the difference vanishes.
+3. **Errors on malformed XML.** `validate_file` **raises `NotWellFormed`** when
+   the bytes are not parseable XML (the CLI's exit code 3). `validate_bytes`
+   **never raises it** — it returns an ordinary report `dict` with
+   `result["valid"] is False` and `result["error"] == "not-well-formed"`, the
+   text in `result["message"]`. So `try: … except NotWellFormed:` around
+   `validate_bytes` is a branch that never fires; test `result.get("error")`
+   instead. The question cannot arise for `validate_root`, which takes an
+   `Element` you have already parsed.
 
 The full embedding contract — every public name, the `Result` shape, plus
 `validate_batch`, `fails_at` and `capabilities` — is

@@ -478,6 +478,20 @@ Python process means a subprocess per invoice, a JNI/JPype bridge, or exactly
 such a service hop. None of those is wrong. They are three moving parts you
 would not otherwise have.
 
+This engine reads Mustangproject's own published Factur-X test invoices:
+`EN16931_Einfach.pdf` (37,897 bytes) and `EN16931_1_Teilrechnung.pdf` (42,572
+bytes) are vendored unmodified under Apache-2.0 from its
+`library/src/test/resources/` at a pinned commit (see
+`corpus/pdf/thirdparty/PROVENANCE.md`), and both extract and grade here —
+`PASS` on `en16931`, `FAIL` on `xrechnung` with `BR-DE-1`, `BR-DE-2`,
+`BR-DE-15` and `BR-DE-21` — re-measured on every run by
+`test_thirdparty_pdf.py` and re-runnable yourself from a repository checkout:
+
+```sh
+einvoice validate corpus/pdf/thirdparty/EN16931_Einfach.pdf
+einvoice validate corpus/pdf/thirdparty/EN16931_Einfach.pdf --profile xrechnung
+```
+
 **The free German web validators** — [kostenlose-erechnung.de](https://www.kostenlose-erechnung.de/),
 [e-rechnung-validator.de](https://www.e-rechnung-validator.de/),
 [zugferd-validator.de](https://www.zugferd-validator.de/) and others. These are

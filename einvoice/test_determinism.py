@@ -80,8 +80,14 @@ GENERATORS = {
     "gen_syntax_binding": ["syntax_binding_catalog.json"],
     "gen_testsuite_conformance": ["testsuite_conformance.json"],
     "gen_api_contract": ["api_contract.json"],
-    # per-example JSON reports (one committed report.json per examples/<n>/)
-    "gen_examples": ["examples/*/report.json"],
+    # per-example JSON reports: one report.json per break/fix examples/<n>/,
+    # plus one report.<profile>.json per profile for each profile-contrast
+    # example (examples/03-pdf-en16931-vs-xrechnung/ grades one unmodified
+    # third-party PDF under both en16931 and xrechnung). The second pattern is
+    # NOT redundant — "report.*.json" cannot match "report.json" — and both
+    # are listed so a contrast report is byte-checked exactly like the others.
+    "gen_examples": ["examples/*/report.json",
+                     "examples/*/report.*.json"],
     # the static per-rule reference site: landing + hub + walkthrough +
     # licensing + the German product/quickstart page + sitemap + robots +
     # one index.html per rule

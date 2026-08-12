@@ -1,0 +1,9 @@
+{
+  "kind": "profile-contrast",
+  "source": "corpus/pdf/thirdparty/EN16931_1_Teilrechnung.pdf",
+  "profiles": [
+    "en16931",
+    "xrechnung"
+  ],
+  "note": "One unmodified third-party Factur-X/ZUGFeRD PDF, graded twice. It is a real, VALID EN 16931 invoice, so there is nothing to break and nothing to fix here: the two committed report.<profile>.json files are the same bytes answering to two different rule sets. The source is referenced in place under corpus/pdf/thirdparty/ (provenance, sha256 and licence in that directory's PROVENANCE.md) rather than copied into examples/, so there is exactly one copy of the PDF in this repository and it cannot drift."
+}

@@ -1,0 +1,64 @@
+{
+  "fatal_count": 3,
+  "profile": "xrechnung",
+  "report_version": 1,
+  "schema": "einvoice-conformance-report/v1",
+  "source": "corpus/pdf/thirdparty/EN16931_1_Teilrechnung.pdf",
+  "valid": false,
+  "violation_count": 4,
+  "violations": [
+    {
+      "element": "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans",
+      "field": "ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans",
+      "fix_hint": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans`: An invoice must contain PAYMENT INSTRUCTIONS (BG-16).",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeSettlement/ram:SpecifiedTradeSettlementPaymentMeans",
+      "message": "An invoice (INVOICE) must contain information on PAYMENT INSTRUCTIONS (BG-16).",
+      "rule": "BR-DE-1",
+      "severity": "fatal",
+      "terms": [
+        "BG-16"
+      ],
+      "title": "An invoice must contain PAYMENT INSTRUCTIONS (BG-16)."
+    },
+    {
+      "element": "ram:SellerTradeParty/ram:DefinedTradeContact",
+      "field": "ram:SellerTradeParty/ram:DefinedTradeContact",
+      "fix_hint": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`: SELLER CONTACT (BG-6) must be transmitted.",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty",
+      "message": "The group 'SELLER CONTACT' (BG-6) must be transmitted.",
+      "rule": "BR-DE-2",
+      "severity": "fatal",
+      "terms": [
+        "BG-6"
+      ],
+      "title": "SELLER CONTACT (BG-6) must be transmitted."
+    },
+    {
+      "element": "ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
+      "field": "ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
+      "fix_hint": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:BuyerReference`: Buyer reference (BT-10) must be transmitted (non-empty).",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
+      "message": "The element 'Buyer reference' (BT-10) must be transmitted.",
+      "rule": "BR-DE-15",
+      "severity": "fatal",
+      "terms": [
+        "BT-10"
+      ],
+      "title": "Buyer reference (BT-10) must be transmitted (non-empty)."
+    },
+    {
+      "element": "ram:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID",
+      "field": "ram:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID",
+      "fix_hint": "Correct `rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID` so that BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality.",
+      "location": "rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID",
+      "message": "'Specification identifier' (BT-24) should syntactically match the XRechnung standard identifier.",
+      "rule": "BR-DE-21",
+      "severity": "warning",
+      "terms": [
+        "BT-24"
+      ],
+      "title": "BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality."
+    }
+  ],
+  "warning_count": 1
+}

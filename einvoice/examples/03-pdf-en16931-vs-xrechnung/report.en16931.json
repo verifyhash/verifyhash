@@ -1,0 +1,11 @@
+{
+  "fatal_count": 0,
+  "profile": "en16931",
+  "report_version": 1,
+  "schema": "einvoice-conformance-report/v1",
+  "source": "corpus/pdf/thirdparty/EN16931_1_Teilrechnung.pdf",
+  "valid": true,
+  "violation_count": 0,
+  "violations": [],
+  "warning_count": 0
+}

@@ -147,6 +147,12 @@ EXEMPT = {
     "examples/*/report.json":
         "per-example demonstration validation reports — illustrative instances "
         "of the already-published report.schema.json, not a distinct output.",
+    "examples/*/report.*.json":
+        "the same illustrative reports for the profile-contrast example kind, "
+        "which commits one report PER PROFILE (report.en16931.json / "
+        "report.xrechnung.json) for one unmodified input; identical shape and "
+        "the same reasoning as the entry above — instances of the published "
+        "report.schema.json, not a distinct output.",
 }
 
 

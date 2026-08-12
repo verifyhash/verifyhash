@@ -36,10 +36,10 @@
           "rules": [
             {
               "fullDescription": {
-                "text": "Correct the calculated amount at `cac:LegalMonetaryTotal` so that Invoice total amount with VAT (BT-112) = Invoice total amount without VAT (BT-109) + Invoice total VAT amount (BT-110)."
+                "text": "Correct the calculated amount at `BT-109, BT-110, BT-112` so that Invoice total amount with VAT (BT-112) = Invoice total amount without VAT (BT-109) + Invoice total VAT amount (BT-110)."
               },
               "help": {
-                "text": "Correct the calculated amount at `cac:LegalMonetaryTotal` so that Invoice total amount with VAT (BT-112) = Invoice total amount without VAT (BT-109) + Invoice total VAT amount (BT-110).\nBusiness terms: BT-109, BT-110, BT-112"
+                "text": "Correct the calculated amount at `BT-109, BT-110, BT-112` so that Invoice total amount with VAT (BT-112) = Invoice total amount without VAT (BT-109) + Invoice total VAT amount (BT-110).\nBusiness terms: BT-109, BT-110, BT-112"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-CO-15/",
               "id": "BR-CO-15",

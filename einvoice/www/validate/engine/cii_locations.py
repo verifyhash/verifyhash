@@ -56,6 +56,31 @@ Honest limits
   guess a path. It falls back to the finding's business terms (``"BT-5"``), taken
   from the committed remediation catalog — a concept, never a UBL path and never
   an invented ``ram:`` one. See :func:`fallback_terms`.
+
+How much of the catalog this covers (RE-DERIVED, NOT GUESSED)
+-------------------------------------------------------------
+:func:`coverage_summary` counts, at run time, what the ``location`` of a CII
+finding actually becomes for each of the committed catalog's entries. Measured
+on the catalog and table as committed here:
+
+    rules 297 · already_cii 3 · mapped 14 · degraded_terms 240 ·
+    degraded_none 40 · cii_address 17
+
+So 17 of 297 rules hand a CII reader a real address in their own syntax; 280
+degrade — 240 to the rule's BT/BG business terms, 40 (the ``BR-CL-*`` code-list
+family, which the catalog gives no ``bt_bg``) to no address at all. Those six
+numbers are ASSERTED against :func:`coverage_summary` by
+``test_thirdparty_pdf.TestCiiAddressCoverageIsMeasured``, so this paragraph
+cannot drift from the code; it is recorded rather than merely computed so a
+reviewer sees the scale without running anything.
+
+That ratio is the honest one and it is not a bug to be fixed by typing more
+rows: the table has 30 keys against 294 UBL hints because every row must be
+readable off a line of :mod:`einvoice.parser_cii`. Bulk-translating the
+remaining 264 from the standard, from memory or from an LLM's recollection of
+UN/CEFACT would produce confident, unverifiable, wrong addresses — strictly
+worse than the honest "no pointer" the degradation gives. The table grows one
+proven row at a time.
 """
 
 from __future__ import annotations
@@ -63,7 +88,12 @@ from __future__ import annotations
 from . import remediation as _remediation
 
 #: Path prefixes that make a breadcrumb UBL-shaped (and so impossible in CII).
-UBL_PREFIXES = ("cbc:", "cac:")
+#: ``ubl:`` is here because the catalog's XRechnung-UBL location hints are
+#: sometimes written absolute from the document element
+#: (``/ubl:Invoice/cac:AccountingSupplierParty``, BR-DE-2's hint) — every one of
+#: those also carries ``cac:``/``cbc:``, so listing it changes no decision today,
+#: but the predicate now states the whole invariant instead of two thirds of it.
+UBL_PREFIXES = ("cbc:", "cac:", "ubl:")
 
 #: Absolute prefix of the transaction subtree, as ``build_model`` walks it
 #: (``root.find("rsm:SupplyChainTradeTransaction")``).
@@ -229,6 +259,75 @@ CII_ELEMENT_MAP = {
     # BR-CL-10: the context node, not an invented deeper path.
     "cac:PartyLegalEntity/cbc:CompanyID/@schemeID":
         "ram:ID/@schemeID",
+
+    # -- German CIUS repair addresses (T-VHCIIREM.1) -----------------------
+    # The five below are keyed by a catalog ``location_hint`` rather than by a
+    # rule's ``element``, because the catalog hint is what the report's
+    # ``location`` / ``fix_hint`` fields quote. Same provenance contract: each
+    # names the ``parser_cii.build_model`` read it was taken off. These are the
+    # rules a REAL third-party ZUGFeRD invoice fires — measured on
+    # corpus/pdf/thirdparty/EN16931_1_Teilrechnung.pdf, which fires exactly
+    # BR-DE-1, BR-DE-2, BR-DE-15 and BR-DE-21 — plus BR-DE-TMP-32, the third
+    # finding of examples/02-cii-missing-fields.
+
+    # BT-10 Buyer reference (BR-DE-15). build_model, in the
+    # "-- SupplyChainTradeTransaction" block:
+    #     agreement = txn.find("ram:ApplicableHeaderTradeAgreement")
+    #     inv.buyer_reference = _text(agreement.find("ram:BuyerReference"))
+    # `agreement` is anchored on the transaction, so the path is absolute.
+    "cbc:BuyerReference":
+        _AGREEMENT + "/ram:BuyerReference",
+
+    # BT-24 Specification identifier (BR-DE-21, BR-DE-17). build_model:
+    #     inv.customization_id = _text(root.find(
+    #         "rsm:ExchangedDocumentContext/"
+    #         "ram:GuidelineSpecifiedDocumentContextParameter/ram:ID"))
+    # — read from the ROOT, outside rsm:SupplyChainTradeTransaction (the same
+    # path build_model re-walks for inv.guideline_ids, with the comment "the
+    # ExchangedDocumentContext lives outside rsm:SupplyChainTradeTransaction"),
+    # so this one is absolute from a different top-level child.
+    "cbc:CustomizationID":
+        "rsm:ExchangedDocumentContext"
+        "/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID",
+
+    # BG-16 PAYMENT INSTRUCTIONS, the GROUP node (BR-DE-1) — distinct from the
+    # BT-81 type code two entries above, which is context-relative because its
+    # rule matches at any depth. build_model:
+    #     settlement = txn.find("ram:ApplicableHeaderTradeSettlement")
+    #     inv.has_payment_means = (
+    #         settlement.find("ram:SpecifiedTradeSettlementPaymentMeans")
+    #         is not None)   # comment: "BR-DE-1: PAYMENT INSTRUCTIONS (BG-16)"
+    # Anchored on the header settlement, hence absolute.
+    "cac:PaymentMeans":
+        _SETTLEMENT + "/ram:SpecifiedTradeSettlementPaymentMeans",
+
+    # BG-6 SELLER CONTACT (BR-DE-2). The UBL hint names the party the contact
+    # is missing FROM, not the contact itself, so the CII address names the CII
+    # party node. build_model:
+    #     seller = agreement.find("ram:SellerTradeParty")
+    #     inv.seller_party_present = True
+    #     inv.seller_has_defined_trade_contact = (
+    #         seller.find("ram:DefinedTradeContact") is not None)
+    # (The finding's own ``element`` stays the more precise
+    # ram:SellerTradeParty/ram:DefinedTradeContact the CII rule authors.)
+    "/ubl:Invoice/cac:AccountingSupplierParty":
+        _AGREEMENT + "/ram:SellerTradeParty",
+
+    # BT-72 Actual delivery date (BR-DE-TMP-32). build_model:
+    #     delivery = txn.find("ram:ApplicableHeaderTradeDelivery")
+    #     inv.has_actual_delivery_date = (
+    #         delivery.find("ram:ActualDeliverySupplyChainEvent"
+    #                       "/ram:OccurrenceDateTime") is not None)
+    # and the same path spelled out absolutely a few hundred lines earlier for
+    # inv.cii_delivery_datetime_string_present:
+    #     "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery/
+    #      ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime/
+    #      udt:DateTimeString"
+    # — the udt: leaf is the date VALUE; the element a reader adds is the
+    # ram:OccurrenceDateTime the rule tests.
+    "cac:Delivery/cbc:ActualDeliveryDate":
+        _TXN + "/ram:ApplicableHeaderTradeDelivery"
+             + "/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime",
 }
 
 
@@ -323,4 +422,164 @@ def translate_violations(violations):
             out.append(v)
             continue
         out.append(v._replace(element=new))
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# The catalog-derived repair ADDRESS (T-VHCIIREM.1).                           #
+# --------------------------------------------------------------------------- #
+# Everything above re-points ``Violation.element``. That was only ever HALF the
+# breadcrumb a reader sees: the machine record also carries the committed
+# catalog's ``location_hint`` (as ``location``) and its one-line ``fix``/
+# ``fix_de`` (as ``fix_hint``), and 294 of the catalog's 297 entries write that
+# address in UBL — including inside the fix sentence, e.g. BR-DE-1's
+# "Add the required element at `cac:PaymentMeans`: …". On a
+# CrossIndustryInvoice that sentence sends the reader to an element their file
+# cannot contain, and examples/README.md sells ``fix_hint`` as a string an
+# integrator may "surface directly to a user", so the wrong address lands in a
+# German ERP vendor's own UI.
+#
+# WHY THE DEGRADATION IS THE BUSINESS TERM, AND WHAT THE RUNNER-UP WAS.
+# The map covers 30 UBL paths; the catalog quotes 294. A complete translation is
+# not available and inventing one would be a fabrication (see the provenance
+# contract in the module docstring), so most rules MUST degrade. Two honest
+# degradations were on the table. The RUNNER-UP was to keep the UBL address and
+# LABEL it ("UBL path; this document is CII — see element above"): it preserves
+# a precise pointer, but it publishes a nonexistent element path in a field
+# typed as a location, and the label is prose that has to be authored twice (en
+# and de) and would have to survive every downstream renderer that reads
+# ``location`` as an XPath (the GitLab/SARIF/HTML writers do). CHOSEN instead:
+# the same degradation :func:`translate` has always applied to ``element`` —
+# the finding's BT/BG business terms ("BG-16"), a concept, never a path and
+# never a lie — and ``None`` when the catalog lists no terms for the rule. One
+# rule for all four fields, already precedented in this module, nothing
+# authored, and a reader who loses a pointer never gets a wrong one.
+#
+# Nothing here is syntax SNIFFING: ``Violation`` is a namedtuple with no syntax
+# field and ``fallback_terms`` already emits non-path breadcrumbs on CII, so
+# "this string does not look UBL" cannot detect a CII document. The syntax is
+# threaded down from ``validate.validate_root``, the one place that dispatched
+# on the root element (``Result._syntax`` -> ``remediation.remediation_fields``).
+#
+# BUNDLE NOTE: ``www/validate/engine/{cii_locations,remediation,report,
+# validate}.py`` + ``manifest.json`` are the in-browser MIRROR of these same four
+# package modules, which ``test_packaging.WebBundleFreshness`` requires to stay
+# byte-identical — so this package change FORCES one ``python3 gen_site.py`` run.
+# Nothing presentational moved by it: no HTML, CSS or rule page changed, only the
+# four copied ``.py`` files and their four sha256 rows in the manifest.
+
+
+def cii_address(location_hint, rule_id=None, catalog=None):
+    """The CII repair address to publish for a catalog ``location_hint``.
+
+    * A hint that is already CII-shaped — the three catalog entries whose
+      ``location_hint`` is a ``rsm:``/``ram:`` path (BR-DEX-15, BR-TMP-3) or the
+      syntax-free XPath predicate of PEPPOL-EN16931-R008 — is returned
+      UNCHANGED.
+    * A hint :data:`CII_ELEMENT_MAP` covers becomes its proven CII path.
+    * Anything else degrades to :func:`fallback_terms` (``"BG-16"``), or to
+      ``None`` when the rule carries no business terms.
+
+    The result NEVER contains ``cbc:``, ``cac:`` or ``ubl:``.
+    """
+    if not location_hint:
+        return location_hint
+    if not is_ubl_shaped(location_hint):
+        return location_hint
+    mapped = CII_ELEMENT_MAP.get(location_hint)
+    if mapped is not None:
+        return mapped
+    return fallback_terms(rule_id, catalog) or None
+
+
+def retarget_fix(text, location_hint, address):
+    """Re-point the address quoted inside a one-line ``fix`` / ``fix_de``.
+
+    ``gen_remediation.derive_fix`` composes every fix sentence as
+    ``"<verb> `<location_hint>` <requirement>"`` — MEASURED on the committed
+    catalog: of the 297 entries, every ``fix``/``fix_de`` that contains a UBL
+    prefix contains the entry's own ``location_hint`` in backticks, exactly
+    once. So swapping that one backticked token is a total, unambiguous rewrite
+    of the address and touches no other word of the sentence.
+
+    :param text: the catalog's fix sentence (``None`` passes through).
+    :param location_hint: the catalog address the sentence quotes.
+    :param address: what :func:`cii_address` resolved it to; ``None`` means no
+        honest address exists, and the whole sentence is dropped (returns
+        ``None``) rather than published with an element the document cannot
+        contain. The reader keeps ``title``, ``message`` and ``terms``, which
+        already carry the requirement and the concept.
+    """
+    if not text or not location_hint:
+        return text
+    token = "`%s`" % location_hint
+    if token not in text:
+        # Not the composed shape (or an address quoted differently). Keep the
+        # sentence only if it is free of UBL paths; otherwise drop it.
+        return None if is_ubl_shaped(text) else text
+    if not address:
+        return None
+    return text.replace(token, "`%s`" % address, 1)
+
+
+def localize_remediation(fields, rule_id=None, catalog=None):
+    """Re-point one :func:`einvoice.remediation.remediation_fields` dict at CII.
+
+    Takes and returns the SAME four keys in the same order (``title``,
+    ``fix_hint``, ``terms``, ``location``); only ``location`` and ``fix_hint``
+    can change, and only when ``location`` was UBL-shaped. ``title`` and
+    ``terms`` are returned verbatim — ``terms`` is syntax-free by construction,
+    and a handful of catalog TITLES do quote a UBL path, but as DESCRIPTIVE
+    PROSE naming the rule's context in the syntax the official Schematron is
+    written in (BR-DEC-25's title names both syntaxes side by side: "over
+    ``cbc:BaseAmount`` (UBL) / ``../ram:BasisAmount`` (CII)"). A title is not a
+    repair address, and mechanically rewriting official rule descriptions would
+    be exactly the fabrication this module refuses.
+    """
+    address = cii_address(fields.get("location"), rule_id, catalog)
+    out = dict(fields)
+    out["fix_hint"] = retarget_fix(
+        fields.get("fix_hint"), fields.get("location"), address)
+    out["location"] = address
+    return out
+
+
+def coverage_summary(catalog=None):
+    """RUNTIME coverage of the committed catalog by :data:`CII_ELEMENT_MAP`.
+
+    Counts, over every entry of the committed remediation catalog, what a CII
+    finding's ``location`` actually becomes. Derived on the spot from the two
+    committed artifacts — no number is typed in. Returns a dict:
+
+    ``rules``            catalog entries counted;
+    ``already_cii``      hints that were never UBL-shaped (published as-is);
+    ``mapped``           UBL hints :data:`CII_ELEMENT_MAP` translates to a
+                         proven ``ram:``/``rsm:`` address;
+    ``degraded_terms``   UBL hints with no map entry, published as the rule's
+                         BT/BG business terms;
+    ``degraded_none``    UBL hints with neither a map entry nor business terms,
+                         published as ``None``;
+    ``cii_address``      ``already_cii + mapped`` — findings that hand the
+                         reader a real address in their own syntax.
+
+    ``mapped + degraded_terms + degraded_none + already_cii == rules``, which is
+    what ``test_thirdparty_pdf.TestCiiAddressCoverageIsMeasured`` asserts, so
+    the numbers quoted in this module's docstring cannot silently rot.
+    """
+    if catalog is None:
+        catalog = _remediation.cached_catalog()
+    out = {"rules": 0, "already_cii": 0, "mapped": 0,
+           "degraded_terms": 0, "degraded_none": 0}
+    for rule_id, entry in catalog.items():
+        out["rules"] += 1
+        hint = entry.get("location_hint")
+        if not hint or not is_ubl_shaped(hint):
+            out["already_cii"] += 1
+        elif CII_ELEMENT_MAP.get(hint) is not None:
+            out["mapped"] += 1
+        elif fallback_terms(rule_id, catalog):
+            out["degraded_terms"] += 1
+        else:
+            out["degraded_none"] += 1
+    out["cii_address"] = out["already_cii"] + out["mapped"]
     return out

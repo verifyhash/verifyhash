@@ -114,7 +114,7 @@ def cached_catalog():
 REMEDIATION_KEYS = ("title", "fix_hint", "terms", "location")
 
 
-def remediation_fields(rule_id, catalog=None):
+def remediation_fields(rule_id, catalog=None, syntax=None):
     """The four remediation fields for ``rule_id``, as a fresh ordered dict.
 
     THE single relay from the committed catalog into a machine record. Both
@@ -131,19 +131,50 @@ def remediation_fields(rule_id, catalog=None):
     ``KeyError`` and never a missing key, so a consumer can index the shape
     unconditionally.
 
+    THE ADDRESS IS SYNTAX-DEPENDENT, THE REST IS NOT. The catalog is derived
+    from the official Schematron, and 294 of its 297 entries write their
+    ``location_hint`` — and quote it again inside ``fix`` — in UBL. Passing
+    ``syntax="cii"`` routes those two fields through
+    :func:`einvoice.cii_locations.localize_remediation`, the SAME table that
+    already re-points ``Violation.element``, so a Factur-X / ZUGFeRD /
+    XRechnung-CII reader is never handed a ``cbc:``/``cac:`` element their file
+    cannot contain. ``title`` and ``terms`` are syntax-independent and are
+    relayed verbatim in either syntax. Any other ``syntax`` value (including
+    ``None`` and ``"ubl"``) returns the catalog values untouched, so the UBL
+    surfaces are byte-identical to before.
+
+    The caller passes the syntax rather than this function guessing it: a
+    ``Violation`` is a namedtuple with no syntax field, and a per-string
+    "does this look like UBL?" test cannot tell a CII finding from a UBL one
+    (``cii_locations.fallback_terms`` already emits non-path breadcrumbs on
+    CII). ``einvoice.validate.validate_root`` is where the root element is
+    dispatched on, so that is where the syntax is known; it records the answer
+    on ``einvoice.validate.Result._syntax`` and every machine surface reads
+    it from there.
+
     :param catalog: optional pre-loaded ``rule_id -> entry`` mapping (a caller
         projecting a whole result passes it once); when omitted, the cached
         module catalog is used.
+    :param syntax: ``"cii"`` to publish the CII repair address, anything else
+        (default) to relay the catalog's own UBL one.
     """
     if catalog is None:
         catalog = cached_catalog()
     entry = catalog.get(rule_id) or {}
-    return {
+    fields = {
         "title": entry.get("title"),
         "fix_hint": entry.get("fix"),
         "terms": list(entry.get("bt_bg") or []),
         "location": entry.get("location_hint"),
     }
+    if syntax == "cii":
+        # Imported HERE, not at module scope: einvoice.cii_locations imports
+        # this module for its terms fallback, so a top-level import would be a
+        # cycle. This module stays the trivial reader it advertises; the table
+        # and the degradation policy stay in cii_locations.
+        from . import cii_locations as _cii_locations
+        fields = _cii_locations.localize_remediation(fields, rule_id, catalog)
+    return fields
 
 
 #: Human-facing languages the resolver understands. English is always the

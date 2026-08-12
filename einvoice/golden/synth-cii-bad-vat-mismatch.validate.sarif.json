@@ -36,10 +36,10 @@
           "rules": [
             {
               "fullDescription": {
-                "text": "Correct the calculated amount at `/ubl:Invoice/cac:TaxTotal` so that Invoice total VAT amount (BT-110) = \u03a3 VAT category tax amount (BT-117)."
+                "text": "Correct the calculated amount at `BT-110, BT-117` so that Invoice total VAT amount (BT-110) = \u03a3 VAT category tax amount (BT-117)."
               },
               "help": {
-                "text": "Correct the calculated amount at `/ubl:Invoice/cac:TaxTotal` so that Invoice total VAT amount (BT-110) = \u03a3 VAT category tax amount (BT-117).\nBusiness terms: BT-110, BT-117"
+                "text": "Correct the calculated amount at `BT-110, BT-117` so that Invoice total VAT amount (BT-110) = \u03a3 VAT category tax amount (BT-117).\nBusiness terms: BT-110, BT-117"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-CO-14/",
               "id": "BR-CO-14",

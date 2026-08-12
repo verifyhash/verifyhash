@@ -208,15 +208,28 @@ Compare that `field` column with the `01-missing-fields/` table above: same
 rules, same term ids, CII paths instead of UBL ones. Rule ids and `terms` are
 what you should key your own tooling on — they are syntax-independent.
 
-**One honest wart to expect.** In a CII report, `field` and `element` are CII
-paths (as above), but the `location` and `fix_hint` strings still quote the UBL
-address of the same term — e.g. `BR-DE-15` reports
-`"location": "cbc:BuyerReference"` and a `fix_hint` reading ``Add the required
-element at `cbc:BuyerReference```, and `BR-DE-2` points at
-`/ubl:Invoice/cac:AccountingSupplierParty`. Those two strings come from the
-rule catalogue, which is written in UBL terms. The finding itself is correct —
-use `field`/`element` for the CII path, and read `location`/`fix_hint` as
-"whichever element carries this `BT-`/`BG-` term in your syntax".
+**Where `location` and `fix_hint` point, and where they stop.** Every address a
+CII report hands you is a CII address. `location` and `fix_hint` are built from
+the rule catalogue, which the official Schematron writes in UBL — so on a
+`CrossIndustryInvoice` they are re-pointed at the `ram:`/`rsm:` path the CII
+parser actually walks before you see them. `BR-DE-15` reports `"location":
+"rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:BuyerReference"`
+and a `fix_hint` reading ``Add the required element at `…/ram:BuyerReference` ``;
+`BR-DE-2` points at `…/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`.
+No `cbc:`, `cac:` or `ubl:` string reaches a CII finding — a pointer to an
+element your file cannot contain is worse than no pointer.
+
+The honest limit is coverage, not correctness. The UBL→CII address table
+(`einvoice/cii_locations.py`) only carries paths that can be read off a line of
+`einvoice/parser_cii.py`, because an address guessed from the standard would be
+a confident fabrication. As committed, 17 of the 297 catalogued rules resolve to
+a translated CII address; the other 280 **degrade** — `location` and the address
+inside `fix_hint` become the rule's `BT-`/`BG-` business terms (a concept, never
+a path), or drop to `null` for the ~40 `BR-CL-*` code-list rules the catalogue
+gives no business terms. All three findings above are in the translated set. If
+you hit a degraded one, `field`/`element` still carry the CII path the rule
+itself computed, and `terms` still names the business term — key your tooling on
+those, exactly as with rule ids.
 
 ### 4. Here is the corrected invoice
 

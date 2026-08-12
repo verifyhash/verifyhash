@@ -204,6 +204,14 @@ def _stamp_insertion_points(root, violations):
         if not (path or "").strip():
             if catalog is None:
                 catalog = _remediation.cached_catalog()
+            # NO ``syntax=`` here, deliberately. This lookup is INTERNAL — its
+            # result is resolved against ``root`` and only ever becomes an
+            # integer line number, never a string a reader sees — and on a CII
+            # root a UBL hint simply resolves to nothing, exactly as it did
+            # before. Passing the CII address would start ANCHORING findings
+            # that were previously unanchored, i.e. it would move output that
+            # T-VHCIIREM.1 promised not to move. Left for a task that measures
+            # the new line numbers on purpose.
             path = _remediation.remediation_fields(
                 getattr(v, "rule_id", None), catalog).get("location")
         line = _insertion_point_line(root, path)
@@ -248,8 +256,36 @@ class Result:
     #: Every finding, in evaluation order (see the class docstring).
     violations: list[Violation]
 
+    #: Which EN 16931 syntax the graded document was written in — ``"ubl"``,
+    #: ``"cii"``, or ``None`` when unknown (an unsupported root, or a Result
+    #: built by hand from a violation list). THE ONE PLACE THIS IS DECIDED is
+    #: :func:`validate_root`'s root-element dispatch; every consumer reads it
+    #: from here rather than sniffing a finding's strings, because a finding
+    #: carries no syntax (``Violation`` is a namedtuple of six fields) and its
+    #: breadcrumbs are already syntax-corrected by the time anyone sees them.
+    #: It exists because the remediation ADDRESS is the one relayed field that
+    #: is syntax-dependent: see
+    #: :func:`einvoice.remediation.remediation_fields`.
+    #:
+    #: DELIBERATELY PRIVATE, and set after construction rather than through
+    #: ``__init__``: ``Result`` is in the frozen public embedding contract
+    #: (``api_contract.json`` pins its ``__init__`` signature and its public
+    #: member list), and re-pointing a repair address is not a reason to widen
+    #: the API a caller may depend on. ``report.py`` reads it the same way it
+    #: already imports ``validate._severity``. Promote it if a user ever needs
+    #: it — that is an API.md stability decision, not this task's.
+    _syntax: str | None = None
+
     def __init__(self, violations: typing.Iterable[Violation]) -> None:
         self.violations = list(violations)
+
+    @classmethod
+    def _with_syntax(cls, violations: typing.Iterable[Violation],
+                     syntax: str | None) -> "Result":
+        """Build a Result that remembers which syntax produced it."""
+        result = cls(violations)
+        result._syntax = syntax
+        return result
 
     @property
     def ok(self) -> bool:
@@ -273,12 +309,12 @@ class Result:
             "source": source,
             "valid": self.ok,
             "violation_count": len(self.violations),
-            "violations": [self._violation_dict(v, catalog)
+            "violations": [self._violation_dict(v, catalog, self._syntax)
                            for v in self.violations],
         }
 
     @staticmethod
-    def _violation_dict(v, catalog=None):
+    def _violation_dict(v, catalog=None, syntax=None):
         """Project one Violation into the --json record.
 
         The four identity keys (``rule``/``message``/``element``/``severity``)
@@ -320,10 +356,21 @@ class Result:
         :param catalog: optional pre-loaded ``rule_id -> entry`` mapping;
             :meth:`to_dict` passes one for the whole result so a large batch
             resolves the catalog once rather than per violation.
+        :param syntax: the document's EN 16931 syntax (:attr:`Result._syntax`),
+            threaded through by :meth:`to_dict`. It changes ONE thing: on
+            ``"cii"`` the catalog's UBL repair address in ``location`` /
+            ``fix_hint`` is re-pointed at the CII location the CII parser
+            walks. Left a plain parameter rather than read off ``self`` so this
+            stays the pure, testable projection it has always been.
         """
         rec = {"rule": v.rule_id, "message": v.message, "element": v.element,
                "severity": _severity(v), "field": v.element}
-        rec.update(_remediation.remediation_fields(v.rule_id, catalog))
+        # ``Result._syntax`` rides along so the catalog's UBL repair address is
+        # re-pointed at CII on a CrossIndustryInvoice (T-VHCIIREM.1). It is the
+        # document's syntax as decided by validate_root, not a guess made from
+        # the finding's own strings.
+        rec.update(_remediation.remediation_fields(
+            v.rule_id, catalog, syntax=syntax))
         source_line = getattr(v, "source_line", None)
         if source_line is not None:
             rec["source_line"] = source_line
@@ -402,15 +449,16 @@ def validate_root(root: ET.Element, profile: str = "en16931") -> Result:
     # Layer S — structural. CII first: a CrossIndustryInvoice is a SUPPORTED
     # root, so it must never fall into the UBL model's S-ROOT arm.
     if _parser._localname(root.tag) == CII_ROOT_LOCALNAME:
-        return Result(_stamp_insertion_points(
-            root, cii_violations(root, profile)))
+        return Result._with_syntax(_stamp_insertion_points(
+            root, cii_violations(root, profile)), "cii")
 
     violations = []
     inv = _parser.build_model(root)
     if not (inv.root_is_ubl_invoice or inv.is_creditnote):
         violations.append(
             Violation("S-ROOT", S_ROOT_MESSAGE, _parser._localname(root.tag)))
-        # Without a supported root the business rules are meaningless.
+        # Without a supported root the business rules are meaningless — and the
+        # syntax stays unknown (``None``), so nothing is claimed about it.
         return Result(violations)
 
     # Layer S-XSD is deferred (no XSD validator in the standard library; see
@@ -429,7 +477,8 @@ def validate_root(root: ET.Element, profile: str = "en16931") -> Result:
     # Layer P — post-pass: anchor the absence findings (see
     # :func:`_stamp_insertion_points`). Adds no finding, drops none, reorders
     # none; it only fills the optional ``insertion_point_line`` field.
-    return Result(_stamp_insertion_points(root, violations))
+    return Result._with_syntax(
+        _stamp_insertion_points(root, violations), "ubl")
 
 
 def validate_file(

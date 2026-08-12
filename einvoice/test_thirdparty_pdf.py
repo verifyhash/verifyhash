@@ -267,6 +267,161 @@ class TestVerdicts(unittest.TestCase):
         self.assertEqual(sets[0], sets[1])
 
 
+class TestNoUblAddressReachesACiiReader(unittest.TestCase):
+    """(g) NO USER-FACING FIELD OF A CII FINDING QUOTES A UBL PATH.
+
+    The German private sector sends ZUGFeRD / Factur-X, which is CII, so the
+    most likely arriving prospect is holding one of exactly these containers.
+    `examples/README.md` sells `fix_hint` as a string an integrator may surface
+    directly to their own user — so a UBL address that survives into it is
+    rendered by a German ERP vendor into THEIR customer's UI, pointing at an
+    element a `CrossIndustryInvoice` cannot contain. There is no `cbc:` or
+    `cac:` namespace anywhere in CII; a pointer to a nonexistent element is
+    worse than no pointer.
+
+    Measured before the fix (2026-08-12, `--profile xrechnung` on
+    EN16931_1_Teilrechnung.pdf): all four findings carried a correct `ram:`
+    element AND a wrong UBL `location` + `fix_hint` — BR-DE-1 `cac:PaymentMeans`,
+    BR-DE-2 `/ubl:Invoice/cac:AccountingSupplierParty`, BR-DE-15
+    `cbc:BuyerReference`, BR-DE-21 `cbc:CustomizationID`.
+
+    This drives the REAL CLI over the vendored third-party containers — not a
+    hand-made fixture — in both output languages, and fails if any UBL prefix
+    reappears. It is an invariant, not a snapshot: it says nothing about WHICH
+    rules fire (that is `TestVerdicts`), only that whatever fires speaks CII.
+    """
+
+    #: Every record key a human or an integrator's UI reads as a place to go.
+    USER_FACING_KEYS = ("location", "fix_hint", "title", "element", "field",
+                        "message")
+
+    #: Impossible in a CrossIndustryInvoice (einvoice.cii_locations.UBL_PREFIXES).
+    UBL_PREFIXES = ("cbc:", "cac:", "ubl:")
+
+    def _cii_findings(self, name, *extra):
+        code, out, err = _run_cli("validate", "corpus/pdf/thirdparty/%s" % name,
+                                  "--profile", "xrechnung",
+                                  "--format", "json", *extra)
+        self.assertEqual(code, 1, "%s: %s%s" % (name, out, err))
+        data = json.loads(out)
+        self.assertTrue(data["violations"],
+                        "%s: no findings to check" % name)
+        return data["violations"]
+
+    def test_no_user_facing_field_quotes_a_ubl_path(self):
+        for name in VENDORED:
+            for v in self._cii_findings(name):
+                for key in self.USER_FACING_KEYS:
+                    value = v.get(key) or ""
+                    for prefix in self.UBL_PREFIXES:
+                        self.assertNotIn(
+                            prefix, value,
+                            "%s: %s.%s hands a CII reader the UBL address %r "
+                            "— that element cannot exist in a "
+                            "CrossIndustryInvoice"
+                            % (name, v.get("rule"), key, value))
+
+    def test_no_user_facing_field_quotes_a_ubl_path_in_german(self):
+        """`--lang de` swaps in the catalogue's German strings; they are built
+        from the same UBL location and must be re-pointed the same way."""
+        for name in VENDORED:
+            for v in self._cii_findings(name, "--lang", "de"):
+                for key in self.USER_FACING_KEYS:
+                    value = v.get(key) or ""
+                    for prefix in self.UBL_PREFIXES:
+                        self.assertNotIn(prefix, value,
+                                         "%s (de): %s.%s = %r"
+                                         % (name, v.get("rule"), key, value))
+
+    def test_the_four_fired_rules_publish_a_real_cii_address(self):
+        """Not merely DROPPED: the four rules a real ZUGFeRD invoice fires each
+        get a translated `ram:`/`rsm:` address, in `location` and inside the
+        `fix_hint` sentence. Dropping every address would satisfy the invariant
+        above while helping nobody."""
+        for name in VENDORED:
+            by_rule = {v["rule"]: v for v in self._cii_findings(name)}
+            for rule in ("BR-DE-1", "BR-DE-2", "BR-DE-15", "BR-DE-21"):
+                self.assertIn(rule, by_rule, name)
+                loc = by_rule[rule].get("location") or ""
+                self.assertTrue(
+                    loc.startswith(("ram:", "rsm:")),
+                    "%s: %s location %r is not a CII path" % (name, rule, loc))
+                self.assertIn("`%s`" % loc, by_rule[rule].get("fix_hint") or "",
+                              "%s: %s fix_hint does not quote its own CII "
+                              "address" % (name, rule))
+
+    def test_the_html_report_of_a_cii_container_is_clean_too(self):
+        """The HTML surface renders `fix_de` straight from the catalogue, on a
+        separate code path from the JSON record. It travels to a second person
+        (a CI download, an attachment in an invoice dispute), so it is checked
+        for real rather than assumed to follow."""
+        for lang in ("en", "de"):
+            code, out, err = _run_cli(
+                "validate", "corpus/pdf/thirdparty/%s" % VENDORED[1],
+                "--profile", "xrechnung", "--format", "html", "--lang", lang)
+            self.assertEqual(code, 1, err)
+            for prefix in self.UBL_PREFIXES:
+                self.assertNotIn(prefix, out,
+                                 "html --lang %s leaks %r" % (lang, prefix))
+
+
+class TestCiiAddressCoverageIsMeasured(unittest.TestCase):
+    """(h) the coverage claim is RE-DERIVED at run time, never hand-typed.
+
+    `cii_locations.CII_ELEMENT_MAP` can only carry paths readable off a line of
+    `einvoice/parser_cii.py`, so it covers a minority of the catalogue and the
+    rest must degrade honestly. Both prose statements of that ratio — the
+    `cii_locations` module docstring and the `examples/README.md` paragraph a
+    prospect reads — are checked against `coverage_summary()` here, so neither
+    can drift into an overclaim.
+    """
+
+    def setUp(self):
+        from einvoice import cii_locations
+        self.cii_locations = cii_locations
+        self.summary = cii_locations.coverage_summary()
+
+    def test_every_catalog_rule_is_accounted_for(self):
+        s = self.summary
+        self.assertEqual(
+            s["already_cii"] + s["mapped"] + s["degraded_terms"]
+            + s["degraded_none"], s["rules"])
+        self.assertEqual(s["cii_address"], s["already_cii"] + s["mapped"])
+        self.assertGreater(s["mapped"], 0)
+
+    def test_module_docstring_quotes_the_measured_numbers(self):
+        doc = self.cii_locations.__doc__
+        for key in ("rules", "already_cii", "mapped", "degraded_terms",
+                    "degraded_none", "cii_address"):
+            self.assertIn("%s %d" % (key, self.summary[key]), doc,
+                          "cii_locations docstring does not state the measured "
+                          "%s=%d — re-derive it with coverage_summary()"
+                          % (key, self.summary[key]))
+
+    def test_examples_readme_quotes_the_measured_numbers(self):
+        with open(os.path.join(HERE, "examples", "README.md"),
+                  encoding="utf-8") as fh:
+            # Line-wrapped prose: compare on a whitespace-normalised copy so a
+            # reflow cannot break the pin.
+            text = " ".join(fh.read().split())
+        for claim in (
+                "%d of the %d catalogued rules resolve to a translated CII "
+                "address" % (self.summary["cii_address"],
+                             self.summary["rules"]),
+                "the other %d **degrade**"
+                % (self.summary["rules"] - self.summary["cii_address"])):
+            self.assertTrue(
+                claim in text,
+                "examples/README.md does not state the measured claim %r — "
+                "re-derive it with cii_locations.coverage_summary()" % claim)
+
+    def test_no_map_value_is_ubl_shaped(self):
+        for key, value in self.cii_locations.CII_ELEMENT_MAP.items():
+            self.assertTrue(value.startswith(("ram:", "rsm:")),
+                            "%s -> %r is not a CII path" % (key, value))
+            self.assertFalse(self.cii_locations.is_ubl_shaped(value), key)
+
+
 class TestOwnCorpusUntouched(unittest.TestCase):
     """The vendored evidence is ADDITIVE: our own 12 fixtures still stand."""
 

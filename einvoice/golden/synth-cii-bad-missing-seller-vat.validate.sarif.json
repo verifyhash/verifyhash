@@ -111,10 +111,10 @@
           "rules": [
             {
               "fullDescription": {
-                "text": "Correct `cac:AccountingSupplierParty` so that In order for the buyer to automatically identify a supplier, the Seller identifier (BT-29), the Seller legal registration identifier (BT-30) and/or the Seller VAT identifier (BT-31) shall be present."
+                "text": "Correct `BT-29, BT-30, BT-31` so that In order for the buyer to automatically identify a supplier, the Seller identifier (BT-29), the Seller legal registration identifier (BT-30) and/or the Seller VAT identifier (BT-31) shall be present."
               },
               "help": {
-                "text": "Correct `cac:AccountingSupplierParty` so that In order for the buyer to automatically identify a supplier, the Seller identifier (BT-29), the Seller legal registration identifier (BT-30) and/or the Seller VAT identifier (BT-31) shall be present.\nBusiness terms: BT-29, BT-30, BT-31"
+                "text": "Correct `BT-29, BT-30, BT-31` so that In order for the buyer to automatically identify a supplier, the Seller identifier (BT-29), the Seller legal registration identifier (BT-30) and/or the Seller VAT identifier (BT-31) shall be present.\nBusiness terms: BT-29, BT-30, BT-31"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-CO-26/",
               "id": "BR-CO-26",
@@ -125,10 +125,10 @@
             },
             {
               "fullDescription": {
-                "text": "Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[cbc:ID='S']` so that An Invoice that contains an Invoice line (BG-25) where the Invoiced item VAT category code (BT-151) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
+                "text": "Adjust the VAT breakdown at `BG-25, BT-31, BT-32, BT-63, BT-151` so that An Invoice that contains an Invoice line (BG-25) where the Invoiced item VAT category code (BT-151) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
               },
               "help": {
-                "text": "Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[cbc:ID='S']` so that An Invoice that contains an Invoice line (BG-25) where the Invoiced item VAT category code (BT-151) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-25, BT-31, BT-32, BT-63, BT-151"
+                "text": "Adjust the VAT breakdown at `BG-25, BT-31, BT-32, BT-63, BT-151` so that An Invoice that contains an Invoice line (BG-25) where the Invoiced item VAT category code (BT-151) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-25, BT-31, BT-32, BT-63, BT-151"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-S-02/",
               "id": "BR-S-02",
@@ -139,10 +139,10 @@
             },
             {
               "fullDescription": {
-                "text": "Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='S']` so that An Invoice that contains a Document level allowance (BG-20) where the Document level allowance VAT category code (BT-95) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
+                "text": "Adjust the VAT breakdown at `BG-20, BT-31, BT-32, BT-63, BT-95` so that An Invoice that contains a Document level allowance (BG-20) where the Document level allowance VAT category code (BT-95) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
               },
               "help": {
-                "text": "Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='S']` so that An Invoice that contains a Document level allowance (BG-20) where the Document level allowance VAT category code (BT-95) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-20, BT-31, BT-32, BT-63, BT-95"
+                "text": "Adjust the VAT breakdown at `BG-20, BT-31, BT-32, BT-63, BT-95` so that An Invoice that contains a Document level allowance (BG-20) where the Document level allowance VAT category code (BT-95) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-20, BT-31, BT-32, BT-63, BT-95"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-S-03/",
               "id": "BR-S-03",
@@ -153,10 +153,10 @@
             },
             {
               "fullDescription": {
-                "text": "Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='S']` so that An Invoice that contains a Document level charge (BG-21) where the Document level charge VAT category code (BT-102) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
+                "text": "Adjust the VAT breakdown at `BG-21, BT-31, BT-32, BT-63, BT-102` so that An Invoice that contains a Document level charge (BG-21) where the Document level charge VAT category code (BT-102) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63)."
               },
               "help": {
-                "text": "Adjust the VAT breakdown at `cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[cbc:ID='S']` so that An Invoice that contains a Document level charge (BG-21) where the Document level charge VAT category code (BT-102) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-21, BT-31, BT-32, BT-63, BT-102"
+                "text": "Adjust the VAT breakdown at `BG-21, BT-31, BT-32, BT-63, BT-102` so that An Invoice that contains a Document level charge (BG-21) where the Document level charge VAT category code (BT-102) is \"Standard rated\" shall contain the Seller VAT Identifier (BT-31), the Seller tax registration identifier (BT-32) and/or the Seller tax representative VAT identifier (BT-63).\nBusiness terms: BG-21, BT-31, BT-32, BT-63, BT-102"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-S-04/",
               "id": "BR-S-04",

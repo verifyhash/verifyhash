@@ -95,6 +95,7 @@ from .parser import NotWellFormed, parse_file
 from ._xmlsec import _safe_fromstring
 from .remediation import load_catalog, resolve_message, SUPPORTED_LANGS
 from . import remediation as _remediation
+from . import cii_locations as _cii_locations
 from . import pdf_container
 from . import parser as _parser
 from . import parser_cii as _parser_cii
@@ -463,7 +464,7 @@ def _remediation_catalog():
     return _remediation.cached_catalog()
 
 
-def _record(v, catalog=None):
+def _record(v, catalog=None, syntax=None):
     """Map one Violation into a stable report record enriched with remediation.
 
     The four identity fields (rule/severity/message/field) are taken verbatim
@@ -484,6 +485,14 @@ def _record(v, catalog=None):
     :param catalog: optional pre-loaded catalog mapping (build_report passes it
         once for the whole result); when omitted, the cached module catalog is
         used so a lone ``_record(v)`` call still enriches.
+    :param syntax: the graded document's EN 16931 syntax
+        (``einvoice.validate.Result._syntax``: ``"ubl"`` / ``"cii"`` / ``None``).
+        Only the ADDRESS half of the relay depends on it — on ``"cii"`` the
+        catalog's UBL ``location``/``fix_hint`` are re-pointed at the CII
+        location the CII parser walks, so a ZUGFeRD/Factur-X reader is never
+        told to edit a ``cbc:``/``cac:`` element their file cannot contain
+        (see :func:`einvoice.remediation.remediation_fields`). Omitted or
+        ``"ubl"`` reproduces the previous record byte for byte.
     """
     record = {
         "rule": v.rule_id,
@@ -491,7 +500,8 @@ def _record(v, catalog=None):
         "message": v.message,
         "field": v.element,
     }
-    record.update(_remediation.remediation_fields(v.rule_id, catalog))
+    record.update(
+        _remediation.remediation_fields(v.rule_id, catalog, syntax=syntax))
     # Additive, UNCONDITIONAL (0.2.7): `element` — the very same datum `field`
     # already carries, emitted under the name `einvoice validate --json` has
     # always used (validate.Result._violation_dict emits both too). This is not
@@ -550,16 +560,23 @@ def _error_report(source, profile, code, message):
     }
 
 
-def _report_from_violations(violations, source, profile):
+def _report_from_violations(violations, source, profile, syntax=None):
     """Project a list of :class:`~einvoice.rules.Violation` into the report dict.
 
     The SAME projection :func:`build_report` applies to the UBL path — one
     :func:`_record` per violation, counts derived from the mapped severities —
     so a PDF-embedded invoice yields a byte-identical report shape to validating
     its XML directly. Adds NO rule logic.
+
+    ``syntax`` is the graded document's EN 16931 syntax and is passed straight
+    to :func:`_record`; it is the ONLY thing that distinguishes a CII record
+    from a UBL one, and it changes only the repair ADDRESS (see there). The
+    Factur-X/ZUGFeRD PDF path is precisely why this parameter exists: that is
+    where the arriving German invoice is CII and the caller, not the record,
+    knows it.
     """
     catalog = _remediation_catalog()
-    records = [_record(v, catalog) for v in violations]
+    records = [_record(v, catalog, syntax) for v in violations]
     fatal_count = sum(1 for r in records if r["severity"] == "fatal")
     warning_count = sum(1 for r in records if r["severity"] == "warning")
     return {
@@ -620,7 +637,7 @@ def _report_from_invoice_bytes(xml_bytes, source, profile,
     # special-casing here: same helper, same sentence, same conditional key.
     return attach_profile_notice(
         _report_from_violations(list(result.violations) + extra,
-                                source, profile),
+                                source, profile, result._syntax),
         root, profile)
 
 
@@ -715,7 +732,7 @@ def build_report(path, profile="xrechnung"):
 
     result = validate_root(root, profile=profile)
     catalog = _remediation_catalog()  # loaded once, not per violation record
-    records = [_record(v, catalog) for v in result.violations]
+    records = [_record(v, catalog, result._syntax) for v in result.violations]
     fatal_count = sum(1 for r in records if r["severity"] == "fatal")
     warning_count = sum(1 for r in records if r["severity"] == "warning")
 
@@ -3176,8 +3193,22 @@ def build_html(report, lang="en"):
                     title = entry["title_de"]
                     title_lang_attr = ""
                 if entry.get("fix_de"):
-                    fix_hint = entry["fix_de"]
-                    fix_lang_attr = ""
+                    # THE GERMAN FIX GETS THE SAME ADDRESS THE ENGLISH ONE GOT.
+                    # `fix_de` is read straight from the catalog here, so it
+                    # would otherwise re-introduce the very UBL path the relay
+                    # just removed — and this is the German-language surface,
+                    # i.e. exactly the reader most likely to be holding a
+                    # ZUGFeRD/Factur-X (CII) invoice. The retarget is driven by
+                    # what the RELAY already published in this record — the
+                    # record's `location` versus the catalog's own
+                    # `location_hint` — not by sniffing the document a second
+                    # time, so English and German can never name different
+                    # places. A UBL document leaves the two equal and the
+                    # sentence untouched.
+                    fix_hint = _cii_locations.retarget_fix(
+                        entry["fix_de"], entry.get("location_hint"),
+                        v.get("location"))
+                    fix_lang_attr = "" if fix_hint else fix_lang_attr
                 # PER RULE, NEVER FLATTENED. Only the `kosit` entries carry the
                 # official KoSIT <sch:assert> wording; every other German
                 # string in the catalog is a translation this project wrote of

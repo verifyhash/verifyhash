@@ -86,10 +86,10 @@
           "rules": [
             {
               "fullDescription": {
-                "text": "Add the required element at `/ubl:Invoice/cac:AccountingSupplierParty`: SELLER CONTACT (BG-6) must be transmitted."
+                "text": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`: SELLER CONTACT (BG-6) must be transmitted."
               },
               "help": {
-                "text": "Add the required element at `/ubl:Invoice/cac:AccountingSupplierParty`: SELLER CONTACT (BG-6) must be transmitted.\nBusiness terms: BG-6"
+                "text": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`: SELLER CONTACT (BG-6) must be transmitted.\nBusiness terms: BG-6"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-DE-2/",
               "id": "BR-DE-2",
@@ -100,10 +100,10 @@
             },
             {
               "fullDescription": {
-                "text": "Correct `/ubl:Invoice/cac:PaymentMeans[normalize-space(cbc:PaymentMeansCode) = ('30','58')]` so that with payment means code 58 (SEPA credit transfer), BT-84 should be a correct IBAN (official regex + mod-97 transcription)."
+                "text": "Correct `BT-81, BT-84` so that with payment means code 58 (SEPA credit transfer), BT-84 should be a correct IBAN (official regex + mod-97 transcription)."
               },
               "help": {
-                "text": "Correct `/ubl:Invoice/cac:PaymentMeans[normalize-space(cbc:PaymentMeansCode) = ('30','58')]` so that with payment means code 58 (SEPA credit transfer), BT-84 should be a correct IBAN (official regex + mod-97 transcription).\nBusiness terms: BT-81, BT-84"
+                "text": "Correct `BT-81, BT-84` so that with payment means code 58 (SEPA credit transfer), BT-84 should be a correct IBAN (official regex + mod-97 transcription).\nBusiness terms: BT-81, BT-84"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-DE-19/",
               "id": "BR-DE-19",
@@ -114,10 +114,10 @@
             },
             {
               "fullDescription": {
-                "text": "Correct `cbc:CustomizationID` so that BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality."
+                "text": "Correct `rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID` so that BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality."
               },
               "help": {
-                "text": "Correct `cbc:CustomizationID` so that BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality.\nBusiness terms: BT-24"
+                "text": "Correct `rsm:ExchangedDocumentContext/ram:GuidelineSpecifiedDocumentContextParameter/ram:ID` so that BT-24 should be the XRechnung specification identifier (CIUS, extension or CVD variant) \u2014 untrimmed string equality.\nBusiness terms: BT-24"
               },
               "helpUri": "https://verifyhash.com/einvoice/rules/BR-DE-21/",
               "id": "BR-DE-21",

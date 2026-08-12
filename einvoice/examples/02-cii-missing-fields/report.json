@@ -13,8 +13,8 @@
     {
       "element": "ram:SellerTradeParty/ram:DefinedTradeContact",
       "field": "ram:SellerTradeParty/ram:DefinedTradeContact",
-      "fix_hint": "Add the required element at `/ubl:Invoice/cac:AccountingSupplierParty`: SELLER CONTACT (BG-6) must be transmitted.",
-      "location": "/ubl:Invoice/cac:AccountingSupplierParty",
+      "fix_hint": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`: SELLER CONTACT (BG-6) must be transmitted.",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty",
       "message": "The group 'SELLER CONTACT' (BG-6) must be transmitted.",
       "rule": "BR-DE-2",
       "severity": "fatal",
@@ -26,8 +26,8 @@
     {
       "element": "ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
       "field": "ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
-      "fix_hint": "Add the required element at `cbc:BuyerReference`: Buyer reference (BT-10) must be transmitted (non-empty).",
-      "location": "cbc:BuyerReference",
+      "fix_hint": "Add the required element at `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:BuyerReference`: Buyer reference (BT-10) must be transmitted (non-empty).",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:BuyerReference",
       "message": "The element 'Buyer reference' (BT-10) must be transmitted.",
       "rule": "BR-DE-15",
       "severity": "fatal",
@@ -39,8 +39,8 @@
     {
       "element": "ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime",
       "field": "ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime",
-      "fix_hint": "Correct `cac:Delivery/cbc:ActualDeliveryDate` so that an invoice should state the delivery/service date via BT-72 (Actual delivery date), BG-14 (Invoicing period) or a BG-26 (Invoice line period) on EVERY line.",
-      "location": "cac:Delivery/cbc:ActualDeliveryDate",
+      "fix_hint": "Correct `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime` so that an invoice should state the delivery/service date via BT-72 (Actual delivery date), BG-14 (Invoicing period) or a BG-26 (Invoice line period) on EVERY line.",
+      "location": "rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeDelivery/ram:ActualDeliverySupplyChainEvent/ram:OccurrenceDateTime",
       "message": "The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line.",
       "rule": "BR-DE-TMP-32",
       "severity": "information",

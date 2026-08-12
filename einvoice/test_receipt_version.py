@@ -85,6 +85,12 @@ def key_paths(obj, prefix=""):
 #     reviewed decision — this guard makes the version bump non-optional.
 #   * ``issued_at`` is an OPTIONAL field (only present when a caller passes it),
 #     so it is NOT part of the default canonical shape and is excluded below.
+#   * ``container`` (T-VHPDF.1) is optional in the same sense: it appears only
+#     when the input file was a PDF container whose embedded invoice XML was
+#     extracted and graded, so it is likewise excluded from the shape below —
+#     the fixtures this guard runs on are .xml files, whose receipts are
+#     byte-identical to before. The container-input shape is pinned, path for
+#     path against THIS frozen set, by test_receipt_pdf.py.
 SHAPE_BY_VERSION = {
     1: frozenset({
         "content_sha256",

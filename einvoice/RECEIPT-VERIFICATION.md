@@ -1,7 +1,7 @@
 # Verifying a conformance receipt (recompute-and-compare)
 
 A conformance receipt is the small JSON document `einvoice receipt <invoice.xml>`
-emits — see [`einvoice/receipt.py`](einvoice/receipt.py) for how it is built. Its
+(or `einvoice receipt <invoice.pdf>`, for a Factur-X/ZUGFeRD container) emits — see [`einvoice/receipt.py`](einvoice/receipt.py) for how it is built. Its
 tamper-evidence is not a signature: the integrity check IS a
 recompute-and-compare of the receipt body's SHA-256.
 
@@ -26,6 +26,16 @@ The `receipt` object (the "body") carries `format`, `tool` (`name` + `version`),
 `profile`, `well_formed`, `verdict`, `input_sha256`, `failed_fatal_rules`, and —
 only when a caller passed one — `issued_at`. `content_sha256` is the lowercase
 hex SHA-256 of the **canonical** body:
+
+**Which bytes the receipt is about.** `input_sha256` is the SHA-256 of the file
+that was handed to the tool, so the check on your side is
+`sha256sum the-file-you-were-sent` — nothing else. If that file was a
+Factur-X/ZUGFeRD PDF, the tool extracted the embedded invoice XML and the
+verdict describes *that XML*, while `input_sha256` still covers the PDF; the
+body then carries one extra object saying exactly that:
+`"container":{"kind":"pdf","hashed":"container-file","embedded_xml_sha256":"<hex>"}`.
+The `container` key is absent for plain XML input (file and graded document are
+the same bytes), and it is part of the hashed body like every other field.
 
 ```
 canonical_json(body) = json.dumps(body, sort_keys=True, separators=(",", ":"))

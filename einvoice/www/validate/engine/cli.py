@@ -2088,6 +2088,17 @@ def _main(argv=None):
             # verbatim: build_receipt omits the key entirely, so the bytes and
             # the content_sha256 are unchanged. A supplied value goes into the
             # canonical body and therefore into the hash — which is the point.
+            #
+            # NO CONTAINER BRANCH HERE, DELIBERATELY (T-VHPDF.1): a Factur-X /
+            # ZUGFeRD PDF is reduced to its embedded invoice XML INSIDE
+            # build_receipt, not at this call site the way the ``validate``
+            # branch below does it. A receipt is the artifact handed to a third
+            # party as proof, so "the verdict describes the invoice you gave me"
+            # has to hold for every caller of einvoice.receipt, not only for
+            # this one — see the two decision paragraphs in einvoice/receipt.py
+            # (where the hop lives, and which subject input_sha256 hashes). A
+            # container this extractor cannot open still lands here as a FAIL
+            # receipt with exit 1: receipt never mints the exit-3 row.
             receipt = build_receipt(path, profile=profile, issued_at=issued_at)
             sys.stdout.write(canonical_json(receipt) + "\n")
             return (EXIT_OK if receipt["receipt"]["verdict"] == "PASS"

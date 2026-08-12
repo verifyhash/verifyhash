@@ -735,7 +735,7 @@ canonical body. `einvoice receipt --verify <receipt.json>` runs exactly that
 check for you in one command (details under **`receipt --verify`** below); the
 same check is reproducible in any language without our binary — see
 [`RECEIPT-VERIFICATION.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/RECEIPT-VERIFICATION.md)
-(217 lines on `main`, byte-identical to the copy in a source checkout) for the
+(227 lines on `main`, byte-identical to the copy in a source checkout) for the
 exact recipe and its honest limit (the outer hash is a body digest, not
 self-covering).
 
@@ -843,7 +843,15 @@ invoice XML from **stdin** (e.g. `curl -s … | einvoice validate -`). The stdin
 bytes are staged to a temporary file and validated through the *identical*
 DTD/XXE/resource-hardened parser used for on-disk files — piping in does **not**
 get a relaxed parse path (see [`SECURITY.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/SECURITY.md)). `receipt` reads a
-file only.
+file only — an invoice `.xml` **or** a Factur-X/ZUGFeRD `.pdf`, the same two
+input shapes `validate` takes. For a PDF the embedded invoice XML is extracted
+first, so the receipt's verdict describes the invoice, not the wrapper;
+`input_sha256` still hashes the PDF file you handed in (that is the artifact a
+counterparty holds and can `sha256sum`), and the body then carries a
+`container` object naming that choice plus the `embedded_xml_sha256` of the
+bytes actually graded. A PDF this zero-dependency extractor cannot open
+(encrypted, cross-reference-stream/PDF 1.5+ layout, no embedded-file name tree)
+still gets a FAIL receipt with exit `1`, saying so.
 
 **`receipt --issued-at <value>`** (also `--issued-at=<value>`) — record **when
 the grading happened**, using a value **you** supply. The tool never invents one

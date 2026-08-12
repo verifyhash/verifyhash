@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verifyhash.com/schemas/einvoice-conformance-receipt/v1/receipt.schema.json",
   "title": "einvoice conformance receipt (v1)",
-  "description": "Machine-readable JSON Schema for the deterministic EN 16931 / XRechnung conformance receipt produced by `python3 -m einvoice receipt` / `einvoice.receipt.build_receipt`. This is the machine-checkable companion to the `RECEIPT_FORMAT` constant in einvoice/receipt.py and to RECEIPT-VERIFICATION.md / REPORT-SCHEMA.md. The receipt is the canonical, byte-stable attestation of a single validation outcome: an envelope `{receipt: <body>, content_sha256: <hex>}` where `content_sha256` is the SHA-256 of the canonicalized body (json.dumps(body, sort_keys=True, separators=(',',':')), UTF-8). The body carries no rule logic of its own — verdict/well_formed/failed_fatal_rules are a deterministic projection of einvoice.validate.validate_file. Versioning policy: this `$id` and the body `format` const are STABLE within v1 — additive, backward-compatible fields (e.g. the optional `issued_at`) may be present without changing them; any BREAKING change to the receipt shape bumps the id (and RECEIPT_FORMAT) to `.../v2`. Shape note: the body always carries the seven core fields; `issued_at` is OPTIONAL and present only when a caller passes it explicitly (it is then part of the hashed body).",
+  "description": "Machine-readable JSON Schema for the deterministic EN 16931 / XRechnung conformance receipt produced by `python3 -m einvoice receipt` / `einvoice.receipt.build_receipt`. This is the machine-checkable companion to the `RECEIPT_FORMAT` constant in einvoice/receipt.py and to RECEIPT-VERIFICATION.md / REPORT-SCHEMA.md. The receipt is the canonical, byte-stable attestation of a single validation outcome: an envelope `{receipt: <body>, content_sha256: <hex>}` where `content_sha256` is the SHA-256 of the canonicalized body (json.dumps(body, sort_keys=True, separators=(',',':')), UTF-8). The body carries no rule logic of its own — verdict/well_formed/failed_fatal_rules are a deterministic projection of einvoice.validate.validate_file. Versioning policy: this `$id` and the body `format` const are STABLE within v1 — additive, backward-compatible fields (e.g. the optional `issued_at`) may be present without changing them; any BREAKING change to the receipt shape bumps the id (and RECEIPT_FORMAT) to `.../v2`. Shape note: the body always carries the seven core fields; `issued_at` is OPTIONAL and present only when a caller passes it explicitly (it is then part of the hashed body), and `container` is OPTIONAL and present only when the input file was a PDF container whose embedded invoice XML was extracted and graded (it is likewise part of the hashed body).",
   "type": "object",
   "required": [
     "receipt",
@@ -66,8 +66,36 @@
           ]
         },
         "input_sha256": {
-          "description": "Lowercase hex SHA-256 of the input document's raw bytes.",
+          "description": "Lowercase hex SHA-256 of the input document's raw bytes — always the bytes of the FILE the caller handed the tool, so a counterparty can re-check it with `sha256sum <the file you were sent>` and nothing else. When that file is a Factur-X/ZUGFeRD PDF container the verdict describes the invoice XML extracted from it, and the optional `container` object below says so and carries that XML's own hash.",
           "type": "string"
+        },
+        "container": {
+          "description": "OPTIONAL, additive (v1-compatible, like `issued_at`). Present ONLY when the input file was a PDF container whose embedded invoice XML was extracted and graded — absent for plain XML input, where the file and the graded document are the same bytes. Its purpose is to leave no ambiguity about WHAT was hashed versus WHAT was graded.",
+          "type": "object",
+          "required": [
+            "kind",
+            "hashed",
+            "embedded_xml_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "description": "The container form the invoice XML was taken out of. Only 'pdf' (Factur-X / ZUGFeRD PDF/A-3) is produced today.",
+              "enum": [
+                "pdf"
+              ]
+            },
+            "hashed": {
+              "description": "Which byte string `input_sha256` covers: 'container-file' — the PDF exactly as handed to the tool, not the extracted XML.",
+              "enum": [
+                "container-file"
+              ]
+            },
+            "embedded_xml_sha256": {
+              "description": "Lowercase hex SHA-256 of the embedded invoice XML that was actually graded (the bytes `verdict` / `failed_fatal_rules` describe). Reproducible only by extracting the attachment, which is why it is recorded here rather than substituted for `input_sha256`.",
+              "type": "string"
+            }
+          }
         },
         "failed_fatal_rules": {
           "description": "The fatal rule ids that failed, each with its human message, in the validator's deterministic rule-evaluation order. Empty list on a PASS.",

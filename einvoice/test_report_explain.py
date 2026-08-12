@@ -49,6 +49,9 @@ KNOWN = "BR-DE-15"
 #: text: the `in German` pointer must appear for it too (German IS shipped),
 #: which is what separates "has German" from "has OFFICIAL German".
 TRANSLATED = "BR-01"
+#: The rule the walkthroughs' broken fixture actually trips, and the one whose
+#: German `--explain` transcript both QUICKSTART.md and QUICKSTART.de.md show.
+KNOWN_DE = "BR-DE-2"
 QUICKSTART = os.path.join(HERE, "QUICKSTART.md")
 #: The doc spells the console script; a checkout runs the shim of the same name.
 #: Same convention as `test_docs_example_output.CHECKOUT_ENTRY`.
@@ -256,10 +259,11 @@ class QuickstartTranscriptsAreReal(unittest.TestCase):
                 "the command prints. Regenerate it by RUNNING the command, "
                 "never by hand-editing the fence." % cmd)
             found.append(cmd)
-        # Both the English and the German demo must have been exercised: a
+        # Every demo the doc ships must have been exercised, in order: a
         # deleted fence must fail this test, not silently shrink its scope.
         self.assertEqual(found, ["einvoice --explain %s" % KNOWN,
-                                 "einvoice --explain %s --lang=de" % KNOWN])
+                                 "einvoice --explain %s --lang=de" % KNOWN,
+                                 "einvoice --explain %s --lang de" % KNOWN_DE])
 
     def test_the_doc_shows_the_rule_page_link(self):
         # The whole point of the task: the doc's reader sees the hop too.

@@ -136,6 +136,61 @@ zweiten Zeile oben ein); die `rule page` ist dieselbe Regel als Webseite. Die
 Regel-ID stammt immer aus **diesem** Lauf, und die `rule page`-Zeile erscheint
 nur für Regeln, die der mitgelieferte Remediation-Katalog wirklich führt.
 
+So sieht dieser Aufruf wirklich aus — die Regel-ID aus der `how to fix:`-Zeile
+oben, unverändert zurück an die CLI gereicht:
+
+```sh
+einvoice --explain BR-DE-2 --lang de
+```
+
+```text
+BR-DE-2  Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+
+  requires : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  BT/BG    : BG-6
+  location : /ubl:Invoice/cac:AccountingSupplierParty
+  fix      : Ergänzen Sie das erforderliche Element bei `/ubl:Invoice/cac:AccountingSupplierParty`: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  severity : fatal
+  source   : xrechnung-ubl (Schematron)
+  german   : Titel/„requires“ = amtlicher KoSIT-XRechnung-Text aus <sch:assert> (wortgleich übernommen); „fix“ = Übersetzung dieses Projekts
+  assert   : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  rule page: https://verifyhash.com/einvoice/rules/BR-DE-2/
+```
+
+Der Aufruf liest keine Rechnung und prüft nichts: er schlägt ausschließlich im
+mitgelieferten Katalog nach, läuft deshalb offline und aus jedem Verzeichnis und
+endet mit `0`, wenn die ID katalogisiert ist. Lesen Sie die zehn Zeilen so:
+`location` ist die Stelle, an der Sie im Dokument nachsehen, `fix` die konkrete
+Änderung, `BT/BG` sind die EN-16931-Geschäftsbegriffe (in der Norm und im
+Feld-Mapping Ihres ERP suchbar), `assert` ist der normative Originalsatz aus dem
+KoSIT-Schematron und `rule page` dieselbe Regel als Webseite.
+
+Ehrlich zur Version: Der Block oben stammt aus einem Lauf gegen den
+Repository-Stand. Die derzeit veröffentlichte Version 0.2.9 gibt neun dieser
+zehn Zeilen zeichengleich aus — nur die `german`-Zeile, die die Herkunft der
+Texte erklärt, druckt 0.2.9 noch auf Englisch (`title/requires = official KoSIT
+XRechnung <sch:assert> text (verbatim); fix = project translation`); der hier
+gezeigte deutsche Wortlaut genau dieser einen Zeile ist der, den die nächste
+veröffentlichte Version ausgibt. Beide Fassungen sagen dasselbe, und Regel-ID,
+Feldwerte, `rule page` und Exit-Code sind schon in 0.2.9 exakt die gezeigten.
+
+Was hier amtlich ist und was nicht: Das mitgelieferte deutsche Regelwerk ist das
+KoSIT-XRechnung-Schematron **2.5.0**, das der CIUS **XRechnung 3.0.2**
+entspricht — jeder `BR-DE-*`-Befund dieses Builds ist die Aussage genau dieser
+veröffentlichten Fassung, eine andere XRechnung-Version ist nicht impliziert.
+Amtlichen deutschen Wortlaut, wortgleich aus `<sch:assert>` übernommen, tragen
+**50 von 297** katalogisierten Regeln — im Katalog als `de_source: "kosit"`
+markiert. Alle 50 stammen aus den deutsch verfassten Familien `BR-DE-*`,
+`BR-DEX-*` und `BR-TMP-*` (dazu gehört auch das oben gezeigte `BR-DE-2`);
+umgekehrt gilt das aber nicht: von den 57 Regeln dieser Familien haben 7 —
+sämtlich `BR-DEX-*`, etwa `BR-DEX-04` — im KoSIT-Schematron einen englisch
+formulierten `<sch:assert>`, es gibt für sie also gar keinen amtlichen
+deutschen Satz zu zitieren. Titel und Fix-Hinweis liegen zwar bei allen 297
+Regeln auf Deutsch vor, bei den übrigen 247 aber als Übersetzung dieses
+Projekts und nicht von der KoSIT; welcher Fall vorliegt, sagt die
+`german`-Zeile pro Regel. Die Regel-für-Regel-Tabelle steht in
+[`COVERAGE.md`](COVERAGE.md).
+
 Der komplette Vertrag für Skripte und CI-Gates: `0` = keine implementierte
 fatale Regel verletzt, `1` = mindestens eine fatale Verletzung, `2` =
 Bedienfehler, `3` = kein wohlgeformtes XML — die vollständige, testgeprüfte

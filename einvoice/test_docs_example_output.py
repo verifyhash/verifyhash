@@ -100,19 +100,27 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # DOCS — the walkthrough documents this guard drives, and the claim kinds each
 # one MUST still pin. A doc losing its pinned claim is itself a failure (that
 # is how "someone deleted the interesting block" gets caught).
-#   "pass" — a `PASS: …` summary block
-#   "fail" — a `FAIL: …` summary block
-#   "json" — a ```json report block
+#   "pass"    — a `PASS: …` summary block
+#   "fail"    — a `FAIL: …` summary block
+#   "json"    — a ```json report block
+#   "explain" — an offline `--explain <RULE>` catalogue lookup block. This is
+#               the rule-remediation surface: the doc names a rule id and shows
+#               what the catalogue answers. It reads no invoice, so it needs no
+#               fixture — the catalogue shipped in the tree IS the input, which
+#               is why a drifting catalogue (a retitled rule, a dropped German
+#               field, a moved rule page URL) has to show up here.
 # ---------------------------------------------------------------------------
 DOCS = (
     # The English walkthrough: install → sample invoice → validate → break it →
-    # --json, plus the same walk in raw CII and the repository-checkout variant.
-    ("QUICKSTART.md", ("pass", "fail", "json")),
+    # --json, plus the same walk in raw CII and the repository-checkout variant,
+    # and the `--explain` lookups it tells the reader to paste back at the CLI.
+    ("QUICKSTART.md", ("pass", "fail", "json", "explain")),
     # The German walkthrough — the ONLY German copy-paste path we ship, and the
     # first page the German-mandate buyer pool runs. It shows one FAIL summary
-    # (committed fixture); it has no PASS or ```json output block of its own,
-    # it points at QUICKSTART.md for those.
-    ("QUICKSTART.de.md", ("fail",)),
+    # (committed fixture) and the German `--explain` lookup that summary's
+    # `how to fix:` line points at; it has no PASS or ```json output block of
+    # its own, it points at QUICKSTART.md for those.
+    ("QUICKSTART.de.md", ("fail", "explain")),
 )
 
 # A pair is pinned "from the repo" if its command validates one of these
@@ -158,6 +166,15 @@ CHECKOUT_ENTRY = "python3 einvoice.py"
 ABS_ENTRY = "python3 " + os.path.join(HERE, "einvoice.py")
 VALIDATE_RE = re.compile(r"^python3 einvoice\.py validate .+$")
 ECHO_TAIL = '; echo "exit=$?"'
+
+# `--explain <RULE-ID>` with an optional `--lang xx` / `--lang=xx`. Deliberately
+# narrow: an id is [A-Z0-9-]+ and nothing else may appear on the line, so this
+# can never be stretched to cover a command that touches the filesystem.
+EXPLAIN_RE = re.compile(
+    r"^python3 einvoice\.py --explain [A-Za-z0-9][A-Za-z0-9-]*"
+    r"(?: --lang[= ][A-Za-z-]+)?$"
+)
+EXPLAIN_PREFIX = "python3 einvoice.py --explain"
 
 
 def fail(msg):
@@ -217,6 +234,30 @@ def command_from_sh_block(body):
         if found is not None:
             # More than one candidate in a single block: ambiguous, refuse to
             # guess which one the following output block belongs to.
+            return None
+        found = line
+    return found
+
+
+def command_from_explain_block(body):
+    """Return the single runnable `--explain` invocation in an sh block, or None.
+
+    Stricter than :func:`command_from_sh_block` on purpose: the block must
+    contain exactly ONE non-comment line and that line must match EXPLAIN_RE in
+    full. Anything else (a second command, a flag shape we have not declared)
+    returns None and the block keeps its existing SKIPPED report — a widened
+    doc can never silently become "covered" by this path.
+    """
+    found = None
+    for raw in body.splitlines():
+        line = normalize_entry(raw.strip())
+        if not line or line.startswith("#"):
+            continue
+        if not line.startswith(EXPLAIN_PREFIX):
+            return None
+        if found is not None:
+            return None
+        if not EXPLAIN_RE.match(line):
             return None
         found = line
     return found
@@ -486,6 +527,30 @@ def check_doc(name, required):
                         continue
 
             if not is_pair:
+                continue
+
+            # --- offline `--explain` catalogue lookup -------------------------
+            # Only reached when the block IS followed by a ```text/```json
+            # block (`is_pair`), so a doc that merely mentions `--explain` in a
+            # command block without showing its answer stays SKIPPED rather
+            # than becoming a failure.
+            xcmd = command_from_explain_block(body)
+            if xcmd is not None:
+                proc = run(xcmd, HERE)
+                if proc.returncode != 0:
+                    fail(
+                        "doc command exited %d (an --explain lookup that the "
+                        "doc shows an answer for must succeed) for %r\n"
+                        "stderr: %s" % (proc.returncode, xcmd, proc.stderr)
+                    )
+                assert_no_path_leak(xcmd, proc.stdout)
+                mode = compare(xcmd, nxt_body, proc.stdout)
+                pinned += 1
+                seen_kinds.add("explain")
+                covered.append(
+                    "  [%s/%s] %s  (catalogue lookup, no invoice read)"
+                    % (nxt_info, mode, xcmd)
+                )
                 continue
 
             # --- committed-fixture path (unchanged) --------------------------

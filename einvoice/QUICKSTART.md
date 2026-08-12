@@ -904,6 +904,36 @@ it omitted and names `--format json`, which never truncates. Only the headline
 rule gets the element/how-to-fix detail; run `einvoice --explain BR-DE-15` (or
 open its rule page) for the same depth on any of the others.
 
+Both routes speak German, which is where a `BR-DE-*` finding usually has to be
+read. `--lang de` on `--explain` renders the same entry in the official German
+wording, and the `german` line states the provenance *per rule* so the
+standard's words are never confused with ours:
+
+```sh
+einvoice --explain BR-DE-2 --lang de
+```
+
+```text
+BR-DE-2  Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+
+  requires : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  BT/BG    : BG-6
+  location : /ubl:Invoice/cac:AccountingSupplierParty
+  fix      : Ergänzen Sie das erforderliche Element bei `/ubl:Invoice/cac:AccountingSupplierParty`: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  severity : fatal
+  source   : xrechnung-ubl (Schematron)
+  german   : Titel/„requires“ = amtlicher KoSIT-XRechnung-Text aus <sch:assert> (wortgleich übernommen); „fix“ = Übersetzung dieses Projekts
+  assert   : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  rule page: https://verifyhash.com/einvoice/rules/BR-DE-2/
+```
+
+`BR-DE-2` is one of the 50 catalogued rules (of 297) whose title and `requires`
+are the KoSIT `<sch:assert>` sentence verbatim — `de_source: "kosit"`. The `fix`
+line is this project's German either way, which is exactly what the `german`
+line reports. The German walkthrough of this same failure is
+[`QUICKSTART.de.md`](QUICKSTART.de.md); the per-rule table is in
+[`COVERAGE.md`](COVERAGE.md).
+
 The same findings (here `BR-DE-2` **and** `BR-DE-15`, plus one advisory
 `information` finding) come out structured under `--json`:
 

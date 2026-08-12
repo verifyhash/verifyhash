@@ -349,16 +349,35 @@ class BaselineRegressionDiff(unittest.TestCase):
                         self.assertIn("usage: einvoice validate", cap.err)
                         self.assertNotIn("--recurse", cap.err)
 
-    # -- the sibling entry point's own codes are untouched ------------------
-    def test_report_entry_point_keeps_its_legacy_usage_code(self):
-        """``einvoice.report`` spends `1` on usage errors. That is ITS
-        convention and is deliberately NOT changed by the translation above:
-        the dialect conversion lives at the console script's boundary, so no
-        existing `python3 -m einvoice.report` caller sees a new code."""
+    # -- the sibling entry point now speaks the SAME usage code -------------
+    def test_report_entry_point_agrees_on_the_usage_code(self):
+        """REPINNED 1 -> 2 by T-VHEXIT.1, and the OLD PIN WAS WRONG.
+
+        This test used to assert that ``einvoice.report`` spends `1` on usage
+        errors and called that "ITS convention". EXIT-CODES.md:22 says
+        otherwise, for both entry points: `2` is "the tool was invoked wrong and
+        did no validation … bad or missing arguments", while `1` is "at least
+        one implemented FATAL rule failed". A mistyped flag is not a rejected
+        invoice. The measured cost of the old code (2026-08-12, on the vendored
+        Mustangproject container EN16931_1_Teilrechnung.pdf, COMPLETELY CLEAN
+        under en16931): ``--fail-on warning``, ``--fail-on info`` and
+        ``--totally-bogus`` each returned 1 with NO ``error:`` line — a CI red
+        build asserting a conformant invoice was rejected, from a typo. The
+        console script answered all three with 2 and a diagnostic.
+
+        So this row is inverted rather than deleted: the two entry points must
+        now AGREE on the usage code (that agreement is driven end-to-end in
+        test_report_usage_exit.py), and the module must SAY what it refused.
+        What did NOT move is asserted right below: a broken ``--baseline``
+        document is still 1, because EXIT-CODES.md's code-`2` row is silent
+        about a bad baseline — that is a file's content, not the shape of argv.
+        """
         proc = subprocess.run(
             [sys.executable, "-m", "einvoice.report", "--bogusflag",
              PASS_FIXTURE], cwd=HERE, capture_output=True)
-        self.assertEqual(proc.returncode, EXIT_FAIL, proc.stderr)
+        self.assertEqual(proc.returncode, EXIT_USAGE, proc.stderr)
+        # It now names the offender instead of dumping a bare banner.
+        self.assertIn(b"error: unexpected argument '--bogusflag'", proc.stderr)
         # Its banner is still its own, too — nothing about that surface moved.
         self.assertIn(b"usage: python3 -m einvoice.report", proc.stderr)
         with tempfile.TemporaryDirectory() as tmp:

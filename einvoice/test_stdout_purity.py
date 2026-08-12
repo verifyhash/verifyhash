@@ -338,8 +338,13 @@ class DiagnosticsStderrOnlyAndNotDeleted(unittest.TestCase):
             shutil.rmtree(staged, ignore_errors=True)
 
     def test_unknown_format_error_is_on_stderr_stdout_empty(self):
+        # REPINNED 1 -> 2 by T-VHEXIT.1: an unknown ``--format`` VALUE is a bad
+        # argument that validates nothing — EXIT-CODES.md:22's code-`2` row —
+        # and the console script has always answered the identical mistake with
+        # 2. What this test is FOR (empty stdout, one ``error:`` line) is
+        # untouched; only the code the two entry points agree on moved.
         rc, out, err = run(["--format", "nope", VALID], "einvoice.report")
-        self.assertEqual(rc, EXIT_FAIL)
+        self.assertEqual(rc, EXIT_USAGE)
         self.assertEqual(out, b"", "usage diagnostic leaked to stdout")
         self.assertIn(b"error: unknown format", err)
 

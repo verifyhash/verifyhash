@@ -47,13 +47,27 @@ follows the EMPTY-stdout branch for every true OS error (the diagnostic
 lands before any emitter runs), so that is what is pinned; the fix only had
 to convert the unreadable-file traceback into the same one-line form.
 
-EXIT CODES ARE UNCHANGED: this surface's measured, documented code for an
-OS-level input error is EXIT_FAIL (1) — report.py mints no EXIT_USAGE(2);
-its usage errors have always been 1 (pinned by test_report_formats.py's
-unknown-format leg). The cli.py exit-2 taxonomy from EXIT-CODES.md /
-test_os_errors.py applies to ``python3 -m einvoice`` and is untouched. The
-directory×{json,junit,text} rows keep their designed batch exit
-(batch_exit_code: 0 for a directory with no findings).
+EXIT CODES, AMENDED BY T-VHEXIT.1 (2026-08-12). The paragraph here used to
+say report.py "mints no EXIT_USAGE(2)" and that its usage errors "have always
+been 1". The second half was true and the first half was the DEFECT: 1 is the
+code EXIT-CODES.md reserves for "at least one implemented FATAL rule failed",
+so a mistyped flag or a missing file made a CI job assert that a conformant
+invoice had been REJECTED. report.py now declares EXIT_USAGE = 2 and spends it
+on exactly the argv-shape refusals EXIT-CODES.md:22's code-`2` row NAMES. Three
+classes in this file moved with it and their want_rc says so per class:
+  * NONEXISTENT path and DANGLING SYMLINK -> 2. Same branch, and the row names
+    "a named input file that does not exist on disk" outright.
+  * a DIRECTORY under a single-file --format -> 2 (bad argument, nothing
+    validated).
+  * an EXISTING but UNREADABLE file -> STILL 1, deliberately. The section of
+    EXIT-CODES.md that mints 2 for that state scopes itself to "the single-file
+    subcommands (validate/receipt)" and says nothing about this module; an
+    honest under-fix beats a classification the contract does not state.
+The cli.py exit-2 taxonomy from EXIT-CODES.md / test_os_errors.py is untouched.
+The directory×{json,junit,text} rows keep their designed batch exit
+(batch_exit_code: 0 for a directory with no findings). Nothing in the STDOUT
+discipline this file exists to pin — empty stdout, exactly one actionable
+``error:`` line, zero traceback bytes — was weakened by any of that.
 
 ROOT-PROOFING: same pattern as test_os_errors.py — root/CAP_DAC_OVERRIDE can
 read a chmod-000 file, so the unreadable legs PROBE with os.access(..., R_OK)
@@ -157,7 +171,9 @@ class _FormatMatrixMixin:
 class NonexistentPathAllFormats(_FormatMatrixMixin, unittest.TestCase):
     """Class 1 (verify-and-close): a path that does not exist. Measured
     ALREADY consistent across all 9 formats — empty stdout, one 'error: no
-    such file' stderr line, exit 1 — pinned so it can never regress."""
+    such file' stderr line — pinned so it can never regress. The code is 2
+    since T-VHEXIT.1 (EXIT-CODES.md:22 names a nonexistent input file in its
+    code-`2` row); the stdout/stderr discipline is unchanged."""
 
     def test_every_format(self):
         ghost = os.path.join(tempfile.gettempdir(),
@@ -167,7 +183,7 @@ class NonexistentPathAllFormats(_FormatMatrixMixin, unittest.TestCase):
             with self.subTest(fmt=fmt):
                 rc, out, err = _run_report(["--format", fmt, ghost])
                 self.assert_empty_stdout_diag_on_stderr(
-                    fmt, rc, out, err, ghost)
+                    fmt, rc, out, err, ghost, want_rc=EXIT_USAGE)
                 self.assertIn(b"no such file", err)
 
 
@@ -177,7 +193,10 @@ class UnreadableFileAllFormats(_FormatMatrixMixin, unittest.TestCase):
     PermissionError traceback — measured identically under all 9 formats.
     Now: the OSError is caught BEFORE any emitter writes a byte, so stdout
     stays empty and stderr carries one line naming path + reason; the exit
-    code stays this surface's measured 1."""
+    code stays this surface's measured 1 — and STILL 1 after T-VHEXIT.1, see
+    the module docstring: EXIT-CODES.md mints 2 for an unreadable file only on
+    validate/receipt, so this module's row is left where the contract leaves
+    it rather than reclassified on a hunch."""
 
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp(prefix="einvoice-oserrfmt-")
@@ -260,7 +279,8 @@ class DirectoryAllFormats(_FormatMatrixMixin, unittest.TestCase):
                 # batch-capable alternatives, NOT the path — a pre-existing
                 # wording this task deliberately does not touch, so the
                 # path_shown check is skipped for this one row.
-                self.assert_empty_stdout_diag_on_stderr(fmt, rc, out, err)
+                self.assert_empty_stdout_diag_on_stderr(fmt, rc, out, err,
+                                                        want_rc=EXIT_USAGE)
                 self.assertIn(("--format %s" % fmt).encode(), err)
                 self.assertIn(b"json/junit/text", err)
 
@@ -271,7 +291,9 @@ class DanglingSymlinkAllFormats(_FormatMatrixMixin, unittest.TestCase):
     'no such file' branch as a nonexistent path, exit 1. (The friendlier
     'dangling symlink' wording is a cli.py refinement from T-VHOSERR.1; this
     surface's stdout/stderr discipline is what matters here and is already
-    rule-conformant, so verify-and-close — no message change.)"""
+    rule-conformant, so verify-and-close — no message change.) Exit 2 since
+    T-VHEXIT.1, for the same reason as the nonexistent-path class it shares a
+    branch with."""
 
     def test_every_format(self):
         tmpdir = tempfile.mkdtemp(prefix="einvoice-oserrfmt-link-")
@@ -285,7 +307,7 @@ class DanglingSymlinkAllFormats(_FormatMatrixMixin, unittest.TestCase):
             with self.subTest(fmt=fmt):
                 rc, out, err = _run_report(["--format", fmt, link])
                 self.assert_empty_stdout_diag_on_stderr(
-                    fmt, rc, out, err, link)
+                    fmt, rc, out, err, link, want_rc=EXIT_USAGE)
                 self.assertIn(b"no such file", err)
 
 
@@ -306,8 +328,9 @@ class ValidateFormatFlagObeysTheSameRule(_FormatMatrixMixin, unittest.TestCase):
 
     ONE difference from the report surface, and it is the documented taxonomy,
     not a discipline gap: cli.py's OS-level input errors are ``EXIT_USAGE`` (2)
-    per EXIT-CODES.md, where report.py has always used 1. ``want_rc`` carries
-    that.
+    per EXIT-CODES.md. Since T-VHEXIT.1 report.py agrees on 2 for a nonexistent
+    path and a dangling symlink and differs only on the UNREADABLE row (still
+    1 there — see the module docstring). ``want_rc`` carries that.
     """
 
     def all_formats(self):

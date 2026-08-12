@@ -282,11 +282,26 @@ Scope and invariants:
   rule failed", and a baseline the tool never managed to read produces no
   verdict at all. `test_exit_codes.py` re-derives all seven rows by driving the
   real CLI.
-- **The sibling entry point keeps its own codes.** `python3 -m einvoice.report`
-  spends `1` on usage errors as it always has (`--bogusflag` there is still `1`);
-  that legacy convention is unchanged and is pinned by the same test. The
-  translation happens at the console script's delegation boundary, so no
-  existing `einvoice.report` caller sees a different number.
+- **The sibling entry point now agrees on the usage code** (corrected
+  2026-08-12, T-VHEXIT.1 — this row previously said `python3 -m einvoice.report`
+  "spends `1` on usage errors as it always has", and that was a defect the row
+  had written down rather than a convention). Measured on the vendored
+  Mustangproject container `EN16931_1_Teilrechnung.pdf`, which is **completely
+  clean under `en16931`**: `--fail-on warning`, `--fail-on info` and
+  `--totally-bogus` each exited `1` there with **no `error:` line at all**, so a
+  CI job that copied the console script's flags across to the module form the
+  CI recipes teach went red asserting the *invoice* had been rejected. The
+  module now declares `EXIT_USAGE = 2` and returns it for exactly the argv-shape
+  refusals the code-`2` row above names — unknown or console-script-only flags,
+  a flag with no value, an unknown `--profile`/`--lang`/`--format` value, a
+  surplus positional, a named input file not on disk — always with one `error:`
+  line naming the offender, and for `--fail-on` the accepted `fatal, warning,
+  information`. Three module paths stay at `1` because this table does not cover
+  them: an uncatalogued `--explain` id, an unloadable `--baseline` document, and
+  an existing-but-unreadable invoice (the unreadable row above scopes itself to
+  `validate`/`receipt`). No verdict-bearing code moved — a real fatal is still
+  `1` and not-well-formed input is still `3`. Driven end-to-end against **both**
+  entry points by `test_report_usage_exit.py` and pinned by `test_exit_codes.py`.
 - **The banner names the command you typed.** A `--baseline` refusal prints
   `usage: einvoice validate …`, never the sibling module's usage line — which
   advertises `--pretty` and `--recurse`, two flags `einvoice validate` does not

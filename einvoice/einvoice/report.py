@@ -15,7 +15,16 @@ Exit-code contract (mirrors ``einvoice.cli`` conventions, so a build fails
 exactly when the invoice does):
 
     0   zero FATAL violations (the invoice is valid; warnings may be present)
-    1   at least one FATAL violation (EXIT_FAIL)
+    1   at least one FATAL violation (EXIT_FAIL). Also the two non-verdict
+        remainders this surface has always spent 1 on and still does: an
+        ``--explain`` id that is not in the remediation catalog, and an invoice
+        that exists but cannot be READ / a ``--baseline`` document that cannot
+        be loaded.
+    2   usage error (EXIT_USAGE) — argv was wrong and NOTHING was validated:
+        an unknown or console-script-only flag, a flag with no value, an
+        unknown ``--profile``/``--lang``/``--format`` value, a surplus
+        positional, or a named input file that is not on disk. Always one
+        ``error:`` line on stderr naming the offender, then the usage banner.
     3   input is not well-formed XML (EXIT_PARSE) — folded into a report with
         ``valid=false`` and an ``error`` field, never raised
 
@@ -124,8 +133,44 @@ REPORT_BATCH_SCHEMA_ID = "einvoice-conformance-batch/v1"
 
 #: Exit codes — kept in lock-step with ``einvoice.cli`` (imported-by-value so a
 #: drift there is caught by tests, not silently duplicated).
+#:
+#: ``EXIT_USAGE`` (T-VHEXIT.1) closes a MEASURED defect, not a preference. Until
+#: now this entry point answered EVERY refusal with ``EXIT_FAIL`` (1) — the code
+#: EXIT-CODES.md reserves for "at least one implemented FATAL rule failed". So a
+#: German ERP team copying the console script's flags across to the module form
+#: the CI recipes teach (``python3 -m einvoice.report``, REPORT-FORMATS.md:27,
+#: REPORT-SCHEMA.md:31) got a RED BUILD asserting their invoice was REJECTED, on
+#: a completely conformant invoice, from a typo: ``--fail-on warning`` /
+#: ``--quiet`` / ``--totally-bogus`` were never consumed as flags, survived into
+#: the positional list, and fell into the bare-USAGE branch of :func:`main`,
+#: which returned 1 and did not even print an ``error:`` line. That is a false
+#: verdict on a run that validated nothing.
+#:
+#: Which paths moved is NOT invented here: EXIT-CODES.md's code-``2`` row is the
+#: authority ("the tool was invoked wrong and did no validation. Bad or missing
+#: arguments, an unknown subcommand, an unknown --profile / --lang value, a
+#: --profile/--lang flag with no value, unexpected extra arguments, or a named
+#: input file that does not exist on disk"). Exactly the argv-shape refusals that
+#: row NAMES became 2. Every other non-zero path is PINNED where it was, on
+#: purpose and even where that looks inconsistent, because an honest under-fix
+#: beats an invented classification:
+#:
+#:   * ``--explain`` on an uncatalogued rule id, and an installation with no
+#:     readable ``remediation_catalog.json``, stay 1 — ``cli._explain``'s
+#:     docstring already declares 1 as this surface's contract for both and says
+#:     it is "deliberately NOT re-coded as a usage error";
+#:   * a broken/missing ``--baseline`` document stays 1 (BaselineError) — the
+#:     doc's code-``2`` row is silent about a bad baseline, which is a file's
+#:     CONTENT, not the shape of argv;
+#:   * an EXISTING but unreadable invoice stays 1 — the doc's OS-error section
+#:     that mints 2 for that state scopes itself to "the single-file
+#:     subcommands (``validate``/``receipt``)" and does not reach this module.
+#:
+#: No verdict-bearing path moved: a real fatal is still 1 and not-well-formed
+#: input is still 3.
 EXIT_OK = 0
 EXIT_FAIL = 1
+EXIT_USAGE = 2
 EXIT_PARSE = 3
 
 #: Every ``--format`` name the report CLI accepts (including the default
@@ -3475,6 +3520,57 @@ USAGE = ("usage: python3 -m einvoice.report "
          "byte-identical in every language.")
 
 
+#: The long options THIS entry point consumes, as bare names — no leading
+#: dashes, and for the SAME reason ``cli.ENTRY_POINT_CAPABILITIES`` uses dashless
+#: keys: a dashed string literal here would be indistinguishable from a parser
+#: dispatch expression to ``test_entry_point_matrix.accepted_flag_names``, which
+#: derives each surface's real flag set from its own source. A declaration must
+#: not be mistaken for an implementation. This tuple is used ONLY to tell a
+#: caller what this surface does take once it has already refused something; the
+#: argv loop in :func:`main` remains the single implementation.
+REPORT_FLAGS = ("profile", "format", "baseline", "explain", "lang", "pretty",
+                "recurse", "help")
+
+#: Long options the CONSOLE SCRIPT owns that this entry point deliberately does
+#: NOT take — row for row the ``accepted_by == ("einvoice",)`` rows of
+#: ``cli.ENTRY_POINT_CAPABILITIES``. The refusal itself is unchanged DESIGN, and
+#: this table does not widen it; it only makes the refusal point somewhere. Each
+#: value is the short form of that row's ``why``, because a CI author who typed
+#: ``--fail-on`` on the wrong surface needs the command that has it, not a "no".
+#: (Guarded against drift by ``test_report_usage_exit.py``, which checks every
+#: key really is a console-script-only row of that table.)
+CLI_ONLY_FLAGS = {
+    "fail-on": (
+        "a severity threshold belongs to the command that owns the "
+        "verdict-to-exit-code mapping: 'einvoice validate <invoice> --fail-on "
+        "<level>' (choose from fatal, warning, information). This entry point's "
+        "exit code IS the document's published per-mode verdict, so there is "
+        "nothing here for a threshold to gate"),
+    "quiet": (
+        "it silences the HUMAN 'einvoice validate' summary; this entry point "
+        "writes only the report document to stdout, so there is no summary to "
+        "silence (use --format to choose the document's shape)"),
+    "json": (
+        "json is already this entry point's default document; use --format "
+        "json for it explicitly, or another --format value for another shape"),
+    "verify": (
+        "receipts are a console-script surface: 'einvoice receipt --verify "
+        "<receipt.json>'. This entry point emits reports and diffs, never a "
+        "receipt"),
+    "issued-at": (
+        "it stamps a conformance RECEIPT: 'einvoice receipt <invoice.xml> "
+        "--issued-at <value>'. This entry point has no hashed receipt body for "
+        "the value to live in"),
+    "show-config": (
+        "this entry point reads no .einvoice.toml and no [tool.einvoice] table, "
+        "so it has no resolved settings to report; 'einvoice --show-config' "
+        "does"),
+    "version": (
+        "'einvoice --version' answers it, and 'einvoice info --json' reports "
+        "the build of both entry points"),
+}
+
+
 #: One line per ``de_source`` value, keyed FIRST by output language, printed as
 #: the ``german`` field of an ``--explain --lang de`` block and as the per-
 #: finding note of the HTML report, so the reader can see WHERE the German they
@@ -3777,6 +3873,57 @@ def render_batch(batch, fmt, pretty=False):
     return json.dumps(batch, separators=(",", ":")) + "\n"
 
 
+def _refuse_argv(leftover):
+    """Answer an argv this entry point refuses with ONE ``error:`` line + USAGE.
+
+    The MEASURED defect this closes (T-VHEXIT.1): every other refusal in
+    :func:`main` already writes an ``error:`` line naming the offender, but the
+    ``len(args) != 1`` branch wrote the bare USAGE banner and returned 1. That is
+    where an unrecognised flag lands — the argv loop never consumes it, so it
+    survives into the positional list and makes ``len(args) == 2``. So
+    ``--totally-bogus``, ``--quiet`` and ``--fail-on warning`` on a completely
+    conformant invoice all produced a silent exit 1: the code EXIT-CODES.md
+    reserves for "at least one implemented FATAL rule failed". A CI author read
+    that as "the invoice was rejected" and went to debug an invoice that was
+    fine.
+
+    Three shapes, one voice — the console script's (``error: unexpected argument
+    '--x'``, cli.py) and the config loader's (name the offender AND the accepted
+    set, EXIT-CODES.md's config clause):
+
+      * a flag-looking leftover — name it, and say either where the flag DOES
+        live (:data:`CLI_ONLY_FLAGS`, for the console script's own options) or
+        what this surface accepts (:data:`REPORT_FLAGS`);
+      * nothing at all — the bare invocation, which needs a path;
+      * surplus positionals — one path per run, and the aggregate route named.
+
+    Returns :data:`EXIT_USAGE` in every shape: argv was wrong and NO validation
+    ran, which is exactly what EXIT-CODES.md's code-``2`` row means.
+    """
+    tokens = [t for t in leftover if t.startswith("-") and t != "-"]
+    if tokens:
+        bad = tokens[0]
+        name = bad.split("=", 1)[0].lstrip("-")
+        why = CLI_ONLY_FLAGS.get(name)
+        if why is None:
+            why = ("python3 -m einvoice.report accepts %s"
+                   % ", ".join("--" + f for f in REPORT_FLAGS))
+        sys.stderr.write("error: unexpected argument %r — %s\n%s\n"
+                         % (bad, why, USAGE))
+    elif not leftover:
+        sys.stderr.write(
+            "error: no invoice given — this entry point needs exactly one "
+            "invoice file or directory to validate (or --explain <RULE-ID>, "
+            "which reads no file)\n%s\n" % USAGE)
+    else:
+        sys.stderr.write(
+            "error: unexpected argument %s — this entry point validates ONE "
+            "path per run; pass a DIRECTORY (or --recurse) to validate several "
+            "into one aggregate einvoice-conformance-batch/v1 document\n%s\n"
+            % (", ".join(repr(t) for t in leftover[1:]), USAGE))
+    return EXIT_USAGE
+
+
 def main(argv=None):
     """Run the report CLI. Returns the process exit code (see module docstring)."""
     if argv is None:
@@ -3818,7 +3965,7 @@ def main(argv=None):
         if a == "--explain":
             if i + 1 >= len(args):
                 sys.stderr.write("error: --explain needs a rule id\n" + USAGE + "\n")
-                return EXIT_FAIL
+                return EXIT_USAGE
             explain_id = args[i + 1]
             saw_explain = True
             i += 2
@@ -3840,7 +3987,7 @@ def main(argv=None):
         if a == "--lang":
             if i + 1 >= len(args):
                 sys.stderr.write("error: --lang needs a value\n" + USAGE + "\n")
-                return EXIT_FAIL
+                return EXIT_USAGE
             lang = args[i + 1]
             saw_lang = True
             i += 2
@@ -3853,7 +4000,7 @@ def main(argv=None):
         if a == "--profile":
             if i + 1 >= len(args):
                 sys.stderr.write("error: --profile needs a value\n" + USAGE + "\n")
-                return EXIT_FAIL
+                return EXIT_USAGE
             profile = args[i + 1]
             i += 2
             continue
@@ -3864,7 +4011,7 @@ def main(argv=None):
         if a == "--baseline":
             if i + 1 >= len(args):
                 sys.stderr.write("error: --baseline needs a value\n" + USAGE + "\n")
-                return EXIT_FAIL
+                return EXIT_USAGE
             baseline_path = args[i + 1]
             i += 2
             continue
@@ -3875,7 +4022,7 @@ def main(argv=None):
         if a == "--format":
             if i + 1 >= len(args):
                 sys.stderr.write("error: --format needs a value\n" + USAGE + "\n")
-                return EXIT_FAIL
+                return EXIT_USAGE
             fmt = args[i + 1]
             saw_format = True
             i += 2
@@ -3899,16 +4046,16 @@ def main(argv=None):
             sys.stderr.write(
                 "error: --explain takes only a rule id; do not also pass an "
                 "invoice path (%s)\n%s\n" % (" ".join(args), USAGE))
-            return EXIT_FAIL
+            return EXIT_USAGE
         if saw_format or baseline_path is not None:
             sys.stderr.write(
                 "error: --explain is a catalog lookup and cannot be combined "
                 "with --format or --baseline\n%s\n" % USAGE)
-            return EXIT_FAIL
+            return EXIT_USAGE
         if lang not in SUPPORTED_LANGS:
             sys.stderr.write("error: unknown lang %r (choose from %s)\n%s\n"
                              % (lang, ", ".join(SUPPORTED_LANGS), USAGE))
-            return EXIT_FAIL
+            return EXIT_USAGE
         # An installation with NO usable catalog (missing/unreadable
         # remediation_catalog.json) is a different failure from "that id is
         # not catalogued": say so honestly in one line instead of blaming the
@@ -3940,18 +4087,18 @@ def main(argv=None):
             "error: --lang applies only to --explain; a report document is "
             "machine-facing and language-neutral (use 'einvoice validate "
             "--lang de' for a German human summary)\n%s\n" % USAGE)
-        return EXIT_FAIL
+        return EXIT_USAGE
 
     if fmt not in REPORT_FORMATS:
         sys.stderr.write(
             "error: unknown format %r (choose from %s)\n%s\n"
             % (fmt, ", ".join(REPORT_FORMATS), USAGE))
-        return EXIT_FAIL
+        return EXIT_USAGE
 
     if profile not in PROFILES:
         sys.stderr.write("error: unknown profile %r (choose from %s)\n%s\n"
                          % (profile, ", ".join(PROFILES), USAGE))
-        return EXIT_FAIL
+        return EXIT_USAGE
 
     if baseline_path is not None and fmt in ("junit", "sarif", "gitlab",
                                              "github", "azure", "html",
@@ -3959,11 +4106,16 @@ def main(argv=None):
         sys.stderr.write(
             "error: --baseline emits a diff document and is not compatible "
             "with --format %s\n%s\n" % (fmt, USAGE))
-        return EXIT_FAIL
+        return EXIT_USAGE
 
+    # THE SEAM. Anything the loop above did not consume is still here, so this
+    # one branch catches an unknown flag, a console-script-only flag, a bare
+    # invocation and a surplus positional alike — and it was the ONE refusal in
+    # this function that printed no ``error:`` line at all. See
+    # :func:`_refuse_argv` for what each shape now says, and EXIT_USAGE for why
+    # the code moved from 1.
     if len(args) != 1:
-        sys.stderr.write(USAGE + "\n")
-        return EXIT_FAIL
+        return _refuse_argv(args)
 
     path = args[0]
 
@@ -3978,24 +4130,24 @@ def main(argv=None):
         if not os.path.isdir(path):
             sys.stderr.write(
                 "error: --recurse requires a directory: %s\n" % path)
-            return EXIT_FAIL
+            return EXIT_USAGE
         if baseline_path is not None:
             sys.stderr.write(
                 "error: --baseline validates a single file; it is not "
                 "compatible with a directory input\n%s\n" % USAGE)
-            return EXIT_FAIL
+            return EXIT_USAGE
         if fmt not in BATCH_FORMATS:
             sys.stderr.write(
                 "error: --format %s validates a single file; use "
                 "%s for a directory\n" % (fmt, "/".join(BATCH_FORMATS)))
-            return EXIT_FAIL
+            return EXIT_USAGE
         batch = build_batch_report(path, profile=profile)
         sys.stdout.write(render_batch(batch, fmt, pretty))
         return batch_exit_code(batch)
 
     if not os.path.isfile(path):
         sys.stderr.write("error: no such file: %s\n" % path)
-        return EXIT_FAIL
+        return EXIT_USAGE
 
     # --------------------------------------------------------------------- #
     # Baseline diff mode: fail only on a NEW fatal violation vs the baseline.
@@ -4032,10 +4184,17 @@ def main(argv=None):
     # written a byte, so stdout stays completely empty and no half-emitted
     # json/junit/sarif/gitlab document can ever reach a parser. Same
     # discipline (and message shape) as the cli.py single-file arm from
-    # T-VHOSERR.1; the exit code stays this surface's measured, documented
-    # EXIT_FAIL (1) — identical to the nonexistent-path row above, no new
-    # exit code is minted. BrokenPipeError cannot originate here (nothing has
-    # been written to stdout yet), so no re-raise arm is needed.
+    # T-VHOSERR.1. The exit code stays EXIT_FAIL (1). It is NO LONGER identical
+    # to the nonexistent-path row above, which T-VHEXIT.1 moved to EXIT_USAGE
+    # because EXIT-CODES.md's code-``2`` row names "a named input file that does
+    # not exist on disk" outright; this arm is left where it was because the
+    # section that mints 2 for an UNREADABLE file scopes itself to "the
+    # single-file subcommands (validate/receipt)" and says nothing about this
+    # module. Deliberate under-fix, not an oversight: inventing a classification
+    # the product's own contract does not state is the worse error, and the
+    # honest place to settle it is that document, not this comment.
+    # BrokenPipeError cannot originate here (nothing has been written to stdout
+    # yet), so no re-raise arm is needed.
     try:
         report = build_report(path, profile=profile)
     except OSError as exc:

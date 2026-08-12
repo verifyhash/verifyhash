@@ -33,6 +33,7 @@ from einvoice.report import (  # noqa: E402
     build_report, build_batch_report, batch_exit_code, collect_invoice_files,
     build_junit_batch, build_batch_text,
     REPORT_BATCH_SCHEMA_ID, REPORT_SCHEMA_ID, EXIT_OK, EXIT_FAIL, EXIT_PARSE,
+    EXIT_USAGE,
 )
 
 BASE = os.path.join(HERE, "corpus", "xrechnung-testsuite", "src", "test",
@@ -272,18 +273,24 @@ class BatchCLI(unittest.TestCase):
         self.assertIn("FAIL", proc.stdout)
         self.assertIn("PASS", proc.stdout)
 
+    # REPINNED 1 -> 2 by T-VHEXIT.1. Both rows below are argv-shape refusals in
+    # which NOTHING was validated, which is EXIT-CODES.md:22's code-`2` row
+    # verbatim ("the tool was invoked wrong and did no validation"); the old `1`
+    # was this module's blanket usage code and clashes with the code the same
+    # document reserves for "at least one implemented FATAL rule failed".
+    # Neither assertion is weakened: the stderr wording stays pinned as it was.
     def test_cli_sarif_directory_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             make_mixed_dir(tmp)
             proc = self._run("--format", "sarif", tmp)
-        self.assertEqual(proc.returncode, EXIT_FAIL)
+        self.assertEqual(proc.returncode, EXIT_USAGE)
         self.assertIn("single file", proc.stderr)
 
     def test_cli_recurse_flag_on_file_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             good, _ = make_mixed_dir(tmp)
             proc = self._run("--recurse", good)
-        self.assertEqual(proc.returncode, EXIT_FAIL)
+        self.assertEqual(proc.returncode, EXIT_USAGE)
         self.assertIn("requires a directory", proc.stderr)
 
 

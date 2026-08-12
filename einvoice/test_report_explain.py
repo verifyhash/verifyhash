@@ -42,7 +42,7 @@ sys.path.insert(0, HERE)
 
 from einvoice.remediation import load_catalog  # noqa: E402
 from einvoice.report import (  # noqa: E402
-    EXIT_OK, EXIT_FAIL, format_explain, rule_page_url)
+    EXIT_OK, EXIT_FAIL, EXIT_USAGE, format_explain, rule_page_url)
 
 KNOWN = "BR-DE-15"
 #: A rule whose German is a project translation rather than official KoSIT
@@ -118,17 +118,23 @@ class ExplainNeedsNoInvoice(unittest.TestCase):
             self.assertEqual(rc, EXIT_OK, err)
             self.assertIn(KNOWN, out)
 
+    # REPINNED 1 -> 2 by T-VHEXIT.1. These two are "unexpected extra arguments"
+    # and "bad arguments" — both NAMED by EXIT-CODES.md:22's code-`2` row, and
+    # neither validates anything. The UNCATALOGUED-RULE-ID row above stays at
+    # EXIT_FAIL on purpose: cli._explain's docstring already declares 1 as this
+    # surface's contract for a missing id and says it is deliberately NOT a
+    # usage error.
     def test_explain_rejects_an_invoice_path(self):
         rc, out, err = run_cli(["--explain", KNOWN, "some-invoice.xml"])
-        self.assertEqual(rc, EXIT_FAIL)
+        self.assertEqual(rc, EXIT_USAGE)
         self.assertIn("some-invoice.xml", err)
 
     def test_explain_rejects_format_and_baseline(self):
         rc, _, err = run_cli(["--explain", KNOWN, "--format", "junit"])
-        self.assertEqual(rc, EXIT_FAIL)
+        self.assertEqual(rc, EXIT_USAGE)
         self.assertIn("--explain", err)
         rc, _, err = run_cli(["--explain", KNOWN, "--baseline", "prev.json"])
-        self.assertEqual(rc, EXIT_FAIL)
+        self.assertEqual(rc, EXIT_USAGE)
         self.assertIn("--explain", err)
 
 

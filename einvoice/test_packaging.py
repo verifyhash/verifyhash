@@ -155,20 +155,36 @@ MD_LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
 #: mail links.
 _MD_NON_FILE_PREFIXES = ("#", "mailto:")
 
-#: Docs that exist in the working tree but NOT at ``origin/main``. Measured
-#: 2026-07-29 with ``git cat-file -e origin/main:einvoice/<f>`` over all 29
-#: distinct link targets of README.md: 27 present, exactly these two absent.
+#: Base of the canonical blob URL for a file in ``einvoice/`` on the published
+#: branch. PyPI does not rewrite relative markdown targets, so this absolute
+#: form is the only one that resolves from the rendered long description.
+BLOB_MAIN_EINVOICE = (
+    "https://github.com/verifyhash/verifyhash/blob/main/einvoice")
+
+#: Docs that ARE on the published ``main`` branch, and that the rendered long
+#: description therefore MUST link as ``BLOB_MAIN_EINVOICE/<f>``.
 #:
-#: This is the SAME ground on which
-#: ``StorefrontMetadata.test_no_changelog_url_until_the_file_is_actually_pushed``
-#: keeps a Changelog entry out of [project.urls]: a link to a file that is not on
-#: the published branch is a 404 for every visitor, and the push that would fix
-#: it is an owner decision this suite cannot make. So the rendered long
-#: description NAMES these two files in plain text instead of linking them.
-#: Relative was not an alternative — PyPI does not rewrite relative markdown
-#: targets, so a relative link is a 404 with extra steps. Remove an entry here in
-#: the same change that pushes the file, never before.
-DOCS_NOT_ON_ORIGIN_MAIN = ("RECEIPT-VERIFICATION.md", "QUICKSTART.de.md")
+#: INVERTED 2026-08-12. Until then this was ``DOCS_NOT_ON_ORIGIN_MAIN`` and the
+#: guard below asserted the OPPOSITE — that README must never link these two —
+#: on the strength of a 2026-07-29 ``git cat-file -e origin/main:einvoice/<f>``
+#: that found them absent from the published branch, where a link would have
+#: 404'd. That fact expired when the history was pushed. The probe that
+#: disproved it (re-run it before you touch this tuple)::
+#:
+#:     curl -s -o /dev/null -w '%{http_code}' \
+#:       https://raw.githubusercontent.com/verifyhash/verifyhash/main/einvoice/QUICKSTART.de.md
+#:
+#: answers ``200`` for both names below — and for ``CHANGELOG.md``, which is
+#: why einvoice/CHANGELOG.md's [0.2.10] section records the correction. A pin
+#: that outlives its fact is worse than no pin: this one spent weeks forcing
+#: the storefront to tell German-speaking readers that a German quickstart they
+#: could have was unreachable, and no internal check could contradict it.
+#:
+#: Inverted rather than emptied on purpose: ``()`` would leave the loop below
+#: vacuous, which asserts nothing while still looking like a guard. If one of
+#: these ever leaves ``main`` again, do not empty this tuple either — re-create
+#: an explicit absence pin in the same change that removes the link.
+DOCS_ON_MAIN_README_MUST_LINK = ("RECEIPT-VERIFICATION.md", "QUICKSTART.de.md")
 
 #: The three own-domain pages the rendered body must reach, and why: what is it,
 #: why not the incumbent, can I try it without installing anything. Same three
@@ -629,35 +645,47 @@ class StorefrontMetadata(unittest.TestCase):
             "no URL) or the site was regenerated without it."
             % (self.readme_name, unknown))
 
-    def test_readme_never_links_a_doc_that_is_not_on_origin_main(self):
-        """Same reasoning as the Changelog guard above, applied to the body.
+    def test_readme_links_every_doc_that_is_on_origin_main(self):
+        """The inverse of the old absence pin, and strictly stronger than it.
 
-        `RECEIPT-VERIFICATION.md` and `QUICKSTART.de.md` are the only two of
-        README.md's 29 link targets absent from origin/main. Linking either —
-        relatively OR as a blob URL — ships a 404 for an unknown period,
-        because the push is an owner decision. They must be NAMED in plain
-        text instead, so the reader still learns the file exists and where,
-        and the pyproject comment must keep saying why.
+        Until 2026-08-12 this method was
+        ``test_readme_never_links_a_doc_that_is_not_on_origin_main`` and
+        asserted that README must NOT link `RECEIPT-VERIFICATION.md` or
+        `QUICKSTART.de.md`. Both files answer HTTP 200 at
+        ``raw.githubusercontent.com/verifyhash/verifyhash/main/einvoice/<f>``
+        (probed 2026-08-12), so that pin had become a gate enforcing a
+        falsehood: it kept the rendered PyPI page telling readers that a German
+        quickstart and a receipt-verification recipe they can actually open are
+        unreachable. Naming a file in plain text is the fallback for a file
+        nobody can fetch, never the goal — a reachable doc gets a link.
+
+        Stronger, not weaker: the old shape was satisfied by a README that
+        never mentioned these docs at all in link form; this one fails unless
+        the exact canonical blob URL is present, so it permanently pins the
+        links rather than merely permitting them.
         """
-        for doc in DOCS_NOT_ON_ORIGIN_MAIN:
-            offenders = sorted({t for t in self.readme_links if doc in t})
+        for doc in DOCS_ON_MAIN_README_MUST_LINK:
+            expected = "%s/%s" % (BLOB_MAIN_EINVOICE, doc)
+            hits = sorted({t for t in self.readme_links if doc in t})
+            self.assertIn(
+                expected, hits,
+                "%s must link %s at %s — the file IS on the published branch "
+                "(HTTP 200), so withholding the link understates what the "
+                "reader can have. Found link target(s) %r."
+                % (self.readme_name, doc, expected, hits))
+            # No relative sibling may sneak back in alongside the blob URL:
+            # PyPI resolves it against pypi.org/project/... and 404s.
+            relative = [t for t in hits if not t.startswith("https://")]
             self.assertEqual(
-                [], offenders,
-                "%s links %s (%r), but that file is not at origin/main — the "
-                "link 404s for every visitor. Name it in plain text until the "
-                "history that carries it is pushed."
-                % (self.readme_name, doc, offenders))
-            # Named, not silently deleted: dropping the mention would "fix"
-            # this guard by hiding a document adopters are told to read.
+                [], relative,
+                "%s links %s relatively (%r); on pypi.org that resolves "
+                "against pypi.org and 404s. Use %s."
+                % (self.readme_name, doc, relative, expected))
+            # The prose mention must survive too, so the fix for a future
+            # unpushed doc is plain text rather than amnesia.
             self.assertIn(
                 doc, self.readme,
-                "%s no longer even NAMES %s — the fix for an unpushed doc is "
-                "plain text, not amnesia" % (self.readme_name, doc))
-            self.assertIn(
-                doc, self.text,
-                "pyproject.toml must keep recording why %s is named rather "
-                "than linked, so whoever pushes the history knows to link it "
-                "in the same change" % doc)
+                "%s no longer even NAMES %s" % (self.readme_name, doc))
 
     # ------------------------------------------------------------ keywords
 

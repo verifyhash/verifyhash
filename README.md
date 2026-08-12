@@ -32,8 +32,10 @@ violated rule ID. It is Apache-2.0 open source.
 The same engine also runs client-side, with nothing to install: <https://verifyhash.com/einvoice/validate/>
 loads it as WebAssembly (Pyodide) after an explicit one-time runtime download (~13 MB), then validates an
 XRechnung XML or ZUGFeRD/Factur-X PDF entirely in your browser — the invoice is never uploaded. The page
-goes live with the next site redeploy; for offline use, the identical committed page is
-[`einvoice/www/validate/index.html`](einvoice/www/validate/index.html).
+is live now (probed 2026-08-12: HTTP 200). If you would rather self-host it, air-gap it, or read what it
+actually runs, the identical page is committed at
+[`einvoice/www/validate/index.html`](einvoice/www/validate/index.html) — open that file from a local web
+server and you get the same engine without the hosted copy.
 
 ## Install / Quickstart
 

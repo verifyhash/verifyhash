@@ -51,9 +51,15 @@ reads one failing invoice end to end instead.
   invoice, naming the violated rule ID. See [§4](#4-ci-conformance-gate).
 - **Deutsche Anleitung.** A German-language quickstart whose shell commands
   are kept byte-identical to the English docs by an automated parity check
-  (`test_install_command_drift.py`): `QUICKSTART.de.md`, next to this file in
-  a source checkout. It is named rather than linked on purpose — that file is
-  not on the published `main` branch yet, so any URL for it would 404 today.
+  (`test_install_command_drift.py`):
+  [`QUICKSTART.de.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/QUICKSTART.de.md).
+  One honest caveat, because the two copies differ: the file on `main` is
+  **221 lines**, the copy next to this file in a current source checkout is
+  **357 lines** — the published branch trails the tree, so a checkout has the
+  newer and longer text. Every command the published copy shows is identical
+  to the checkout's — the checkout only *adds* later material (the
+  `validate-batch --format junit` CI recipe among it), so the published copy
+  is short, never wrong.
   The German pages that ARE published are the
   [German landing page](https://verifyhash.com/einvoice/de/) and its
   [worked walkthrough](https://verifyhash.com/einvoice/de/walkthrough/).
@@ -714,9 +720,10 @@ tamper-evidence is a recompute-and-compare of `content_sha256` over the
 canonical body. `einvoice receipt --verify <receipt.json>` runs exactly that
 check for you in one command (details under **`receipt --verify`** below); the
 same check is reproducible in any language without our binary — see
-`RECEIPT-VERIFICATION.md` in a source checkout (named, not linked: it is not on
-the published `main` branch yet, so a URL for it would 404) for the exact recipe
-and its honest limit (the outer hash is a body digest, not self-covering).
+[`RECEIPT-VERIFICATION.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/RECEIPT-VERIFICATION.md)
+(217 lines on `main`, byte-identical to the copy in a source checkout) for the
+exact recipe and its honest limit (the outer hash is a body digest, not
+self-covering).
 
 | Code | Meaning |
 |---|---|
@@ -872,9 +879,9 @@ itself was corrupted; `2` + an `error:` line on stderr (no traceback) when the
 file is not a readable receipt (non-JSON / garbage / truncated, valid JSON that
 is not a receipt, or a nonexistent path). `--verify` is valid only for `receipt`.
 This is a convenience over the manual recipe, not a stronger guarantee: it shares
-the recompute-and-compare limit documented in the checkout-only
-`RECEIPT-VERIFICATION.md`, which also gives the
-zero-trust recipe for consumers who won't run our binary.
+the recompute-and-compare limit documented in
+[`RECEIPT-VERIFICATION.md`](https://github.com/verifyhash/verifyhash/blob/main/einvoice/RECEIPT-VERIFICATION.md),
+which also gives the zero-trust recipe for consumers who won't run our binary.
 
 **Batch — `validate-batch <dir|glob>`** validates a whole set of invoices in one
 run. The argument is **either a directory** (every `*.xml`/`*.pdf` invoice file

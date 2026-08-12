@@ -89,6 +89,20 @@ git diff --stat 61430aa..ba568ea -- einvoice/einvoice/   # report.py, +117/-35
   `entry_points.txt`, `licenses/LICENSE`, `licenses/NOTICE`) — and nothing
   else. No markdown file, no `action/`, no `ci/` and no `examples/` is in it,
   so upgrading gets you none of them.
+- **Docs correction, no code change: `CHANGELOG.md`, `RECEIPT-VERIFICATION.md`
+  and `QUICKSTART.de.md` ARE on the public `main` branch now, and the
+  storefront links them.** The 0.2.9 notes below — and, until this change,
+  `einvoice/README.md` and the repository-root `README.md` — said these were
+  absent from the published branch and so could only be named in plain text.
+  Re-probed 2026-08-12 —
+  `https://raw.githubusercontent.com/verifyhash/verifyhash/main/einvoice/<f>`
+  returns `200` for each of the three — so `README.md` now links
+  `RECEIPT-VERIFICATION.md` and `QUICKSTART.de.md` as `blob/main` URLs, with
+  the one caveat that still holds: the published `QUICKSTART.de.md` is 221
+  lines against the checkout's 357 (the published copy is short, not wrong —
+  every command in it is identical to the checkout's). The 0.2.9 entry is
+  deliberately left as written: it was true on its date and release history is
+  not rewritten here.
 - The regenerated attestation digest differs from 0.2.9's for exactly one
   reason: `package.version` and the purl are inside the hashed body. No
   coverage figure, rule count, corpus digest or artifact hash moved — that is

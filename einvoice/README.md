@@ -613,19 +613,19 @@ snippet was executed against the **published 0.2.9 wheel** in a fresh
 0.2.10 prints the same three lines from the same three signatures, so nothing
 documented here is ahead of what PyPI will actually give you.
 
-There are **three document entry points**, not one, and the three ways they
+There are **three document entry points**, not one, and the four ways they
 disagree are all places to get bitten:
 
 | call | give it | you get back | default `profile` |
 |---|---|---|---|
-| `validate_file(path, profile='en16931')` | a path, an `os.PathLike`, or an open binary file object | a `Result` (`.ok`, `.valid`, `.violations`) | `en16931` |
-| `validate_root(root, profile='en16931')` | an `xml.etree` `Element` you have already parsed | a `Result` | `en16931` |
-| `validate_bytes(data, filename=None, profile='xrechnung')` | the raw `bytes` of one invoice | a plain **`dict`** report, *not* a `Result` | `xrechnung` |
+| `validate_file(path, profile='en16931')` | a path, an `os.PathLike`, or an open binary file object — holding UBL/CII XML **or a Factur-X/ZUGFeRD PDF** | a `Result` (`.ok`, `.valid`, `.violations`) | `en16931` |
+| `validate_root(root, profile='en16931')` | an `xml.etree` `Element` you have already parsed — never a PDF | a `Result` | `en16931` |
+| `validate_bytes(data, filename=None, profile='xrechnung')` | the raw `bytes` of one invoice — XML **or a Factur-X/ZUGFeRD PDF** | a plain **`dict`** report, *not* a `Result` | `xrechnung` |
 
 Pick `validate_file` when the invoice is on disk or arrives as a stream;
 `validate_root` when your code already holds the parsed tree and you would
 rather not parse it twice; `validate_bytes` when the invoice arrives over the
-wire as a payload and you want a report dict straight back. The three
+wire as a payload and you want a report dict straight back. The four
 asymmetries, stated plainly because none of them is guessable:
 
 1. **Return type.** `validate_bytes` alone returns a `dict`, so its results are
@@ -647,6 +647,26 @@ asymmetries, stated plainly because none of them is guessable:
    `validate_bytes` is a branch that never fires; test `result.get("error")`
    instead. The question cannot arise for `validate_root`, which takes an
    `Element` you have already parsed.
+4. **PDF containers, and where the container findings go.** `validate_file`
+   and `validate_bytes` both accept a Factur-X / ZUGFeRD PDF and grade the
+   invoice XML embedded in it; `validate_root` cannot, because by then you have
+   already parsed something. But only `validate_bytes` reports on the
+   **wrapper**. The container-declaration findings (`FX-CONTAINER-*` and
+   `FX-PDFA3-*`) — PDF/A-3 part and conformance level,
+   `/AFRelationship`, the XMP Factur-X block, filename/profile agreement — are
+   report-layer entries keyed `rule`, and `Result.violations` holds `Violation`
+   namedtuples keyed `rule_id`, so they have no seat in a `Result`. Measured on
+   `corpus/pdf/facturx-af-missing.pdf` at `profile='xrechnung'`:
+   `validate_file` returns `BR-DE-19, BR-DE-23-b, BR-DE-31, BR-DE-21,
+   BR-TMP-3`; `validate_bytes` returns those same five **plus**
+   `FX-CONTAINER-AF`. If you care whether the PDF declares its attachment
+   correctly, you must use `validate_bytes` (or `einvoice.report`). One more
+   edge: a PDF this zero-dependency extractor cannot open — encrypted,
+   cross-reference-stream, no `/EmbeddedFiles` tree, truncated — is a
+   `valid=False` dict with `error='unsupported-container'` from
+   `validate_bytes`, but from `validate_file`, which has no error channel, it
+   **raises `NotWellFormed`** with `unsupported-container` in the message. It is
+   never silently a pass on either.
 
 The full embedding contract — every public name, the `Result` shape, plus
 `validate_batch`, `fails_at` and `capabilities` — is

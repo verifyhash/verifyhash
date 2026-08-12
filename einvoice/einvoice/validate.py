@@ -3,7 +3,8 @@
 This module is the validation entry point of the public API. It exposes the
 two callables and the result type that embedders use:
 
-    * :func:`validate_file` — validate a path (or a binary bytes buffer).
+    * :func:`validate_file` — validate a path (or a binary bytes buffer), XML
+      or a Factur-X / ZUGFeRD PDF container.
     * :func:`validate_root` — validate an already-parsed invoice root (UBL
       ``Invoice``/``CreditNote`` or UN/CEFACT ``CrossIndustryInvoice``).
     * :class:`Result` — the outcome, carrying ``.valid`` and ``.violations``.
@@ -22,6 +23,7 @@ XML. Standard library only.
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import typing
@@ -34,6 +36,9 @@ from . import remediation as _remediation
 from . import rules as _rules
 from . import rules_xrechnung as _rules_xr
 from .rules import Violation
+# The one read ceiling, shared with the hardened parser so ``validate_file``'s
+# own read is byte-for-byte the read ``_safe_parse`` would have made.
+from ._xmlsec import MAX_INPUT_BYTES as _MAX_INPUT_BYTES
 
 #: Validation profiles. "en16931" = the EN 16931 core rules only;
 #: "xrechnung" = core rules PLUS the German national CIUS layer (BR-DE-*).
@@ -481,31 +486,115 @@ def validate_root(root: ET.Element, profile: str = "en16931") -> Result:
         _stamp_insertion_points(root, violations), "ubl")
 
 
+#: Token carried by the :class:`einvoice.parser.NotWellFormed` message when a
+#: PDF container cannot be reduced to its embedded invoice XML. Deliberately
+#: the same spelling as ``report.py``'s ``error="unsupported-container"``, so
+#: the dict-shaped and the exception-shaped surfaces name one failure one way
+#: and a caller can match on a single literal across both.
+UNSUPPORTED_CONTAINER = "unsupported-container"
+
+
+def _unsupported_container_message(exc):
+    """Build the ``NotWellFormed`` message for an unopenable PDF container.
+
+    ``Result`` has no error channel, so this condition cannot become a
+    ``Result`` at all — it must raise, and the message has to carry both the
+    machine-matchable :data:`UNSUPPORTED_CONTAINER` token and the extractor's
+    own reason (encrypted, xref stream, no ``/EmbeddedFiles`` tree, ...).
+    Derived only from the exception text, so it stays deterministic.
+    """
+    detail = str(exc)
+    if detail.startswith("unsupported container:"):
+        detail = detail[len("unsupported container:"):].strip()
+    return ("%s: could not extract embedded invoice XML from the "
+            "Factur-X/ZUGFeRD PDF container: %s" % (UNSUPPORTED_CONTAINER, detail))
+
+
 def validate_file(
     path: str | os.PathLike[str] | typing.BinaryIO,
     profile: str = "en16931",
 ) -> Result:
     """Parse an invoice and validate it.
 
-    Accepts either syntax of EN 16931 as raw XML: a UBL
+    Accepts either syntax of EN 16931 as raw XML — a UBL
     ``Invoice``/``CreditNote`` or a UN/CEFACT ``CrossIndustryInvoice``
-    (ZUGFeRD / Factur-X / XRechnung-CII). The syntax is detected from the root
-    element by :func:`validate_root`; a Factur-X/ZUGFeRD **PDF** container is a
-    different input shape and goes through ``einvoice.report`` /
-    :func:`einvoice.validate_bytes` instead.
+    (ZUGFeRD / Factur-X / XRechnung-CII) — **or** a Factur-X / ZUGFeRD PDF/A-3
+    container, whose embedded invoice XML is extracted first and graded in its
+    place. The syntax is then detected from the root element by
+    :func:`validate_root`.
+
+    CONTAINER HOP. The extraction is the SAME route
+    :func:`einvoice.validate_bytes` already takes — ``pdf_container``'s
+    :func:`~einvoice.pdf_container.looks_like_pdf` sniff followed by
+    :func:`~einvoice.pdf_container.inspect_container_from_bytes`. No second
+    container reader exists; ``einvoice.pdf_container`` is unchanged by this.
+    The hop lives here rather than at a call site so that every caller of the
+    documented "the invoice is on disk" entry point inherits it.
+
+    WHAT A CONTAINER RESULT CONTAINS. Exactly the rule ids the engine returns
+    for the EMBEDDED XML — nothing more. The container-declaration findings
+    (``FX-CONTAINER-*`` and ``FX-PDFA3-*``: the PDF/A-3 part and conformance
+    level, the attached-file relationship, the ``/AFRelationship``
+    value, the XMP Factur-X block, the filename/profile agreement) are a
+    report-layer construct keyed ``rule`` and have no
+    :class:`einvoice.rules.Violation` representation, so they cannot travel in
+    ``Result.violations``, which is keyed ``rule_id``. They stay reachable
+    through :func:`einvoice.validate_bytes` and :mod:`einvoice.report`, which
+    is where a caller who cares about the wrapper should go.
+
+    :func:`validate_root` is deliberately untouched: it takes an
+    already-parsed :class:`~xml.etree.ElementTree.Element`, so a PDF container
+    can never reach it.
 
     :param path: the invoice to read. Either a filesystem path (``str`` /
         ``os.PathLike``) or an already-open binary file-like object — anything
         with a ``read()`` method, e.g. ``io.BytesIO(payload_bytes)`` — so an
         invoice received in memory as bytes can be validated without a temp
-        file.
+        file. The ``%PDF-`` sniff consumes nothing a caller still needs: the
+        input is read once, up front, exactly as the hardened parser would
+        have read it, and the bytes are then reused for both routes.
     :param profile: ``"en16931"`` (core) or ``"xrechnung"`` (core + BR-DE-*);
         see :func:`validate_root`.
-    :returns: a :class:`Result` (``.valid`` flag + ``.violations`` list).
+    :returns: a :class:`Result` (``.valid`` flag + ``.violations`` list) — for
+        XML and for a container alike. The return type stays ``Result``; the
+        dict-shaped report is ``validate_bytes``' job, and that asymmetry is
+        documented and deliberate.
     :raises einvoice.parser.NotWellFormed: if the input is not well-formed XML
         (this also folds in the hardened parser's XXE / resource-bound
         refusals), so a malformed payload is a single actionable exception
-        rather than a traceback.
+        rather than a traceback. A PDF the zero-dependency extractor cannot
+        open (encryption, cross-reference streams, no ``/EmbeddedFiles`` tree,
+        truncation) raises the same exception with the literal token
+        ``unsupported-container`` plus the underlying reason in its message:
+        ``Result`` has no error channel, so an unreadable container must fail
+        loudly rather than become a passing ``Result``. No new public
+        exception class is minted — ``einvoice.__all__`` is a frozen nine-name
+        surface.
     """
-    root = _parser.parse_file(path)
+    # Lazy import: a bare ``import einvoice`` pulls in ``validate``, and the
+    # container reader must not be loaded until a validation actually needs it
+    # (same reason ``validate_bytes`` imports it lazily).
+    from . import pdf_container
+
+    # Read the input ONCE, with the same ceiling and the same read call the
+    # hardened parser would have made (``_xmlsec._safe_parse`` reads
+    # ``MAX_INPUT_BYTES + 1`` from a file object, or opens the path and reads
+    # the same). Handing the bytes back to it via ``io.BytesIO`` therefore
+    # leaves every XML path — str, os.PathLike, io.BytesIO, open file object —
+    # byte-for-byte what it was, oversize refusal included, while making the
+    # ``%PDF-`` sniff free of any stream-consumption hazard.
+    if hasattr(path, "read"):
+        data = path.read(_MAX_INPUT_BYTES + 1)
+    else:
+        with open(path, "rb") as fh:
+            data = fh.read(_MAX_INPUT_BYTES + 1)
+
+    if pdf_container.looks_like_pdf(data):
+        try:
+            inspection = pdf_container.inspect_container_from_bytes(data)
+        except pdf_container.UnsupportedContainer as exc:
+            raise _parser.NotWellFormed(_unsupported_container_message(exc))
+        data = inspection.xml_bytes
+
+    root = _parser.parse_file(io.BytesIO(data))
     return validate_root(root, profile=profile)

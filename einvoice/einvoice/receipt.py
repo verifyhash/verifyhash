@@ -141,9 +141,12 @@ def build_receipt(path, profile="en16931", issued_at=None):
     a call-site hop (hash in ``receipt.py``, extract in ``cli.py``) could not
     promise. Nothing in :mod:`einvoice.pdf_container` changes: this only CALLS
     the shipped zero-dependency extractor from an entry point that never did.
-    This does NOT change ``einvoice.validate.validate_file`` itself — a PDF path
-    passed straight to that function still raises ``NotWellFormed`` exactly as
-    before, so no other entry point's behaviour moves.
+    ``einvoice.validate.validate_file`` has since grown the same hop (it
+    extracts a container and grades the embedded XML too), so the extraction
+    below is now belt-and-braces for the verdict — but it is still load-bearing
+    for the RECEIPT, because only doing it here yields the
+    ``embedded_xml_sha256`` the body records and the single read that ties the
+    hashed bytes to the graded bytes.
 
     WHICH SUBJECT ``input_sha256`` HASHES (and the runner-up). It stays the
     SHA-256 of the FILE THE CALLER HANDED US — the PDF's own bytes — and the

@@ -5894,10 +5894,32 @@ _VALIDATE_TEXT = {
                       "cannot open are reported honestly as "
                       "<code>unsupported-container</code>, never silently passed.</p>"),
         "h2_terminal": "<h2>Prefer the terminal?</h2>",
+        # The version is INTERPOLATED from the imported _ENGINE_VERSION (see
+        # the write site below), never hand-typed: this paragraph is the
+        # sentence that tells a no-install evaluator the browser result can be
+        # trusted, so every factual half of it has to be re-derived on each
+        # render. It deliberately claims the mechanism (same source tree,
+        # byte-for-byte copy, sha256 pin the loader enforces) and deliberately
+        # does NOT claim identity with the PyPI release — the site and PyPI are
+        # published on separate schedules, so that identity is false whenever
+        # the tree is ahead of the last publish.
         "terminal_p1": ("<p>The browser page and the package run the <em>same</em> engine "
-                        "modules — the copies under <code>engine/</code> are byte-identical "
-                        "to the released package, pinned by sha256 in a committed manifest. "
-                        "Locally that is:</p>"),
+                        "modules: the copies under <code>engine/</code> are generated from "
+                        "the same source tree as the package, copied byte for byte by "
+                        "<code>gen_site.py</code>, and every one of them is pinned by sha256 "
+                        "in the committed <code>engine/manifest.json</code>. Your browser "
+                        "re-hashes each module against that pin before running it and hard-"
+                        "stops on a mismatch, so what executes here is what the manifest "
+                        "names. What that does <em>not</em> promise is that this page and "
+                        "PyPI sit at the same release: the site and the package are "
+                        "published on separate schedules, so the browser build can be "
+                        "<em>ahead</em> of what <code>pip install</code> gives you. The build "
+                        "served here is <strong>%s</strong> — the loader repeats the same "
+                        "number in its &ldquo;Validator ready (engine &hellip;)&rdquo; status "
+                        "line once it is up. Compare it against <code>einvoice --version</code> "
+                        "after installing; if the two differ, upgrade before you treat a "
+                        "terminal result and a browser result as the same run. Locally that "
+                        "is:</p>"),
         "terminal_p2": ("<p>Start with the <a href=\"../walkthrough/index.html\">5-minute "
                         "worked walkthrough</a>, or read the honest "
                         "<a href=\"../compare/index.html\">comparison with the official KoSIT "
@@ -6077,11 +6099,33 @@ _VALIDATE_TEXT = {
                       "<code>unsupported-container</code> gemeldet, nie "
                       "stillschweigend durchgewunken.</p>"),
         "h2_terminal": "<h2>Lieber im Terminal?</h2>",
+        # Mirrors the English paragraph claim for claim, at full length — the
+        # German reader gets the same correction, not a shortened one. Same
+        # %s interpolation of _ENGINE_VERSION at the shared write site.
         "terminal_p1": ("<p>Browser-Seite und Paket f&uuml;hren <em>dieselben"
-                        "</em> Engine-Module aus &mdash; die Kopien unter "
-                        "<code>engine/</code> sind byte-identisch mit dem "
-                        "ver&ouml;ffentlichten Paket, per sha256 in einem "
-                        "mitversionierten Manifest gepinnt. Lokal ist das:</p>"),
+                        "</em> Engine-Module aus: die Kopien unter "
+                        "<code>engine/</code> stammen aus demselben Quellbaum "
+                        "wie das Paket, werden von <code>gen_site.py</code> "
+                        "Byte f&uuml;r Byte kopiert, und jede einzelne ist per "
+                        "sha256 in der mitversionierten "
+                        "<code>engine/manifest.json</code> gepinnt. Ihr "
+                        "Browser hasht jedes Modul vor der Ausf&uuml;hrung "
+                        "erneut gegen diesen Pin und bricht bei Abweichung "
+                        "hart ab &mdash; was hier l&auml;uft, ist also genau "
+                        "das, was das Manifest benennt. Was das <em>nicht</em> "
+                        "zusichert: dass diese Seite und PyPI auf demselben "
+                        "Release-Stand sind. Website und Paket werden "
+                        "unabh&auml;ngig voneinander ver&ouml;ffentlicht, die "
+                        "Browser-Version kann dem, was <code>pip install</code> "
+                        "liefert, also <em>voraus</em> sein. Hier ausgeliefert "
+                        "wird Build <strong>%s</strong> &mdash; der Loader "
+                        "wiederholt dieselbe Nummer nach dem Start in seiner "
+                        "Statuszeile &bdquo;Validator bereit (Engine "
+                        "&hellip;)&ldquo;. Vergleichen Sie sie nach der "
+                        "Installation mit <code>einvoice --version</code>; "
+                        "weichen beide ab, aktualisieren Sie zuerst, bevor Sie "
+                        "ein Terminal-Ergebnis und ein Browser-Ergebnis als "
+                        "denselben Lauf behandeln. Lokal ist das:</p>"),
         "terminal_p2": ('<p>Fangen Sie mit dem <a href="../walkthrough/'
                         'index.html">Praxisbeispiel in f&uuml;nf Minuten</a> '
                         "an, oder lesen Sie den ehrlichen "
@@ -6275,7 +6319,10 @@ def render_validate(catalog, lang="en"):
     w(T["limits_p5"] % PYODIDE_APPROX_MB)
 
     w(T["h2_terminal"])
-    w(T["terminal_p1"])
+    # The build number in this paragraph is READ from the package on every
+    # render (same source as manifest.json's "version"), so the page can never
+    # name a build the engine/ bundle beside it is not.
+    w(T["terminal_p1"] % _h(_ENGINE_VERSION))
     w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
       "einvoice validate --profile xrechnung invoice.xml\n"
       "einvoice validate --json --profile xrechnung invoice.xml</code></pre>")

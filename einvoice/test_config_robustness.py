@@ -193,6 +193,18 @@ class WrongTypedValueBeyondLang(_TmpCwd):
             self.assertIn("must be a quoted string", cap.err)
             self.assertIn("format", cap.err)
 
+    def test_profile_bare_word_must_be_quoted_string(self):
+        # T-VHPROF.5. ``profile = true`` is the shape a reader who thinks the
+        # key is a boolean switch ("turn the German profile on") writes. TOML
+        # parses it as a bool on both branches, so it fails the string check
+        # naming the key — never a silent coercion to "True" and never a run
+        # graded under a profile nobody spelled.
+        self.write(".einvoice.toml", "profile = true\n")
+        with _Capture(["validate", CLEAN_FIXTURE]) as cap:
+            self.assertActionableUsageError(cap, ".einvoice.toml")
+            self.assertIn("must be a quoted string", cap.err)
+            self.assertIn("profile", cap.err)
+
 
 class ConfigPathIsADirectory(_TmpCwd):
     """(c) A DIRECTORY at the config path -> "cannot read config file". open()

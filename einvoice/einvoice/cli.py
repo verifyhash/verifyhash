@@ -18,7 +18,7 @@ Global flags:
                precedence over everything else — no subcommand or file needed.
     --show-config
                READ-ONLY observability dry run: resolve the EFFECTIVE
-               ``format`` / ``fail-on`` / ``lang`` exactly as a real
+               ``format`` / ``fail-on`` / ``lang`` / ``profile`` exactly as a real
                ``validate`` run would (explicit flag > config file > built-in
                default) and print each with its SOURCE — one of ``flag`` / the
                config filename (``.einvoice.toml`` | ``pyproject.toml``) /
@@ -1035,10 +1035,19 @@ def _run_explain(args):
 
 
 def _resolve_output_settings(cfg, cfg_source, fail_on_flag, lang_flag, json_flag,
-                             format_flag=None):
-    """Resolve the effective ``format`` / ``fail-on`` / ``lang`` AND the SOURCE
-    of each, using the ONE precedence rule the CLI has always applied: explicit
-    CLI flag > config file > built-in default.
+                             format_flag=None, profile_flag=None):
+    """Resolve the effective ``format`` / ``fail-on`` / ``lang`` / ``profile``
+    AND the SOURCE of each, using the ONE precedence rule the CLI has always
+    applied: explicit CLI flag > config file > built-in default.
+
+    ``profile`` joined this seam in T-VHPROF.5 and is the ODD ONE OUT: the other
+    three shape OUTPUT, while ``profile`` selects the RULE SET and therefore
+    changes the verdict. It is resolved here anyway — and nowhere else — because
+    the precedence rule is the same one, and a second copy of it is exactly how
+    ``--show-config`` would start lying about what a real run uses. The applied
+    value flows into ``validate`` / ``validate-batch`` / ``receipt`` from the
+    single ``profile`` local in :func:`_main`, so all three subcommands honour a
+    config-file profile identically.
 
     This is the SINGLE resolution seam. The real ``validate`` / ``validate-batch``
     dispatch in :func:`_main` reads its effective settings from here, and the
@@ -1048,8 +1057,8 @@ def _resolve_output_settings(cfg, cfg_source, fail_on_flag, lang_flag, json_flag
 
     Parameters are the RAW inputs already parsed from argv:
 
-      * ``fail_on_flag`` / ``lang_flag`` — the flag value, or ``None`` when the
-        flag was absent on the command line;
+      * ``fail_on_flag`` / ``lang_flag`` / ``profile_flag`` — the flag value, or
+        ``None`` when the flag was absent on the command line;
       * ``format_flag`` — the ``--format`` value, or ``None`` when the flag was
         absent;
       * ``json_flag`` — ``True`` iff ``--json`` was passed. ``--json`` is the
@@ -1066,8 +1075,10 @@ def _resolve_output_settings(cfg, cfg_source, fail_on_flag, lang_flag, json_flag
     file contributed.
 
     Returns a list of ``(name, value, source)`` triples in a stable DISPLAY order
-    (``format``, ``fail-on``, ``lang``), where ``source`` is one of ``'flag'`` /
-    the config filename / ``'default'``.
+    (``format``, ``fail-on``, ``lang``, ``profile``), where ``source`` is one of
+    ``'flag'`` / the config filename / ``'default'``. ``profile`` is APPENDED
+    last so the three historical lines of ``--show-config`` keep their exact
+    order and position.
     """
     def resolve(flag_value, key, default):
         if flag_value is not None:
@@ -1081,18 +1092,21 @@ def _resolve_output_settings(cfg, cfg_source, fail_on_flag, lang_flag, json_flag
         "format", "text")
     fail_on_value, fail_on_source = resolve(fail_on_flag, "fail-on", "fatal")
     lang_value, lang_source = resolve(lang_flag, "lang", "en")
+    profile_value, profile_source = resolve(profile_flag, "profile", "en16931")
     return [
         ("format", fmt_value, fmt_source),
         ("fail-on", fail_on_value, fail_on_source),
         ("lang", lang_value, lang_source),
+        ("profile", profile_value, profile_source),
     ]
 
 
 def _run_show_config(resolved):
     """Drive ``einvoice --show-config``: a READ-ONLY dry run of the config layer.
 
-    Prints the EFFECTIVE ``format`` / ``fail-on`` / ``lang`` and the SOURCE of
-    each (``flag`` / a config filename / ``default``), one per line, then exits 0.
+    Prints the EFFECTIVE ``format`` / ``fail-on`` / ``lang`` / ``profile`` and
+    the SOURCE of each (``flag`` / a config filename / ``default``), one per
+    line, then exits 0.
     Reads NO input file and runs NO validation — it mirrors the read-only,
     stderr-clean discipline of ``info``: everything goes to stdout, nothing to
     stderr on success.
@@ -1593,7 +1607,7 @@ def _main(argv=None):
         args = [a for a in args if a != "--verify"]
 
     # --show-config is a READ-ONLY dry run of the config layer: it resolves the
-    # effective format/fail-on/lang exactly as a real validate run would, prints
+    # effective format/fail-on/lang/profile exactly as a real validate run would, prints
     # each with its SOURCE (flag / config filename / default), and exits 0 —
     # reading no input file and running no validation. Parsed like the other
     # global booleans; dispatched below, AFTER config resolution + the vocabulary
@@ -1604,7 +1618,12 @@ def _main(argv=None):
         show_config = True
         args = [a for a in args if a != "--show-config"]
 
-    profile = "en16931"
+    # --profile selects the RULE SET the invoice is graded against. ``None`` =
+    # "not given on the command line": the single config-file resolution below
+    # then fills in the config ``profile`` key or the built-in default
+    # 'en16931', so an EXPLICIT flag always wins over a config file and a repo
+    # with no config file keeps today's behaviour byte-for-byte.
+    profile = None
     # --lang selects the language of the HUMAN-facing message only. 'en'
     # (default) keeps today's behaviour byte-for-byte; 'de' swaps a violation's
     # message to the official German KoSIT XRechnung <sch:assert> text where one
@@ -1785,17 +1804,21 @@ def _main(argv=None):
                 "alias for --format json, so pass one of them\n%s\n" % USAGE)
             return EXIT_USAGE
     # ONE resolution seam (flag > config > default), shared with --show-config:
-    # the effective value AND its source for each of format/fail-on/lang come
-    # from the same helper, so an observability report can never drift from what
-    # a real run uses. ``as_json`` here is the raw --json flag (True iff passed);
-    # it is REASSIGNED below to the resolved format.
+    # the effective value AND its source for each of format/fail-on/lang/profile
+    # come from the same helper, so an observability report can never drift from
+    # what a real run uses. ``as_json`` here is the raw --json flag (True iff
+    # passed); it is REASSIGNED below to the resolved format.
     resolved = _resolve_output_settings(cfg, cfg_source, fail_on, lang, as_json,
-                                        format_flag)
+                                        format_flag, profile)
     _resolved_by_name = {name: (value, source)
                          for name, value, source in resolved}
     fmt = _resolved_by_name["format"][0]
     fail_on = _resolved_by_name["fail-on"][0]
     lang = _resolved_by_name["lang"][0]
+    # ONE ``profile`` local, resolved once here, is what validate /
+    # validate-batch / receipt each read below — so the config-file ``profile``
+    # key reaches all three subcommands without a second lookup in any of them.
+    profile = _resolved_by_name["profile"][0]
     # Vocabulary check for the output form. Two sources, two vocabularies, one
     # exit code (2) and one shape of actionable message:
     #

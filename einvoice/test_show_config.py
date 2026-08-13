@@ -44,9 +44,12 @@ sys.path.insert(0, HERE)
 
 from einvoice.cli import main, EXIT_OK, EXIT_USAGE  # noqa: E402
 
-# Reused verbatim from test_config_file.py: an en16931-clean UBL invoice. Only
-# used here to prove --show-config does NOT read/validate it (the flag never
-# touches an input file), never to assert a validation verdict.
+# Reused verbatim from test_config_file.py: a UBL invoice that is en16931-clean
+# but XRechnung-fatal (BR-DE-2). Two uses here: (a) proving --show-config does
+# NOT read/validate it (the flag never touches an input file), and (b) since
+# T-VHPROF.5, as the no-drift probe for the reported `profile` — because the two
+# rule sets disagree on its verdict, exit 0 vs exit 1 proves the reported
+# profile is the one the real run actually applied.
 CLEAN_FIXTURE = os.path.join(HERE, "corpus", "vendored", "valid",
                              "cen-bis3-positive_ubl.xml")
 
@@ -121,16 +124,21 @@ class Fixtures(unittest.TestCase):
 
 
 class NoConfigAllDefault(_TmpCwd):
-    """(a) With no config file the three settings report the historical
-    defaults, every source 'default'."""
+    """(a) With no config file every setting reports its historical default,
+    every source 'default'."""
 
     def test_defaults_and_sources(self):
         cfg = self.show()
         self.assertEqual(cfg["format"], ("text", "default"))
         self.assertEqual(cfg["fail-on"], ("fatal", "default"))
         self.assertEqual(cfg["lang"], ("en", "default"))
-        # Exactly the three documented settings, nothing else.
-        self.assertEqual(set(cfg), {"format", "fail-on", "lang"})
+        # T-VHPROF.5 added 'profile' as a fourth reported setting; its default
+        # is unchanged (en16931), so this line WIDENS the closed set below
+        # rather than relaxing any historical value. The set stays CLOSED:
+        # --show-config may not grow an unadvertised line.
+        self.assertEqual(cfg["profile"], ("en16931", "default"))
+        # Exactly the four documented settings, nothing else.
+        self.assertEqual(set(cfg), {"format", "fail-on", "lang", "profile"})
 
 
 class PyprojectTableIsTheSource(_TmpCwd):
@@ -229,6 +237,29 @@ class SharedResolutionNoDrift(_TmpCwd):
         with _Capture(["validate", "--profile=xrechnung", WARN_FIXTURE]) as cap:
             self.assertEqual(cap.rc, 1)   # the reported threshold really applied
 
+    def test_reported_profile_matches_real_run_behaviour(self):
+        # T-VHPROF.5. Config profile=xrechnung: --show-config attributes it to
+        # the config file, AND a real validate run on the en16931-clean /
+        # XRechnung-fatal fixture must actually grade under XRechnung (exit 1,
+        # BR-DE-2). Same config, two consumers, one resolver — so the
+        # observability line cannot claim a rule set the run does not use.
+        self.write(".einvoice.toml", 'profile = "xrechnung"\n')
+        cfg = self.show()
+        self.assertEqual(cfg["profile"], ("xrechnung", ".einvoice.toml"))
+        with _Capture(["validate", CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, 1)
+            self.assertIn("BR-DE-2", cap.out)
+
+    def test_explicit_profile_flag_reported_as_flag(self):
+        # The other direction: the flag beats the file and --show-config says
+        # so, while the sibling config value it did not override survives.
+        self.write(".einvoice.toml", 'profile = "xrechnung"\nlang = "de"\n')
+        cfg = self.show("--profile=en16931")
+        self.assertEqual(cfg["profile"], ("en16931", "flag"))
+        self.assertEqual(cfg["lang"], ("de", ".einvoice.toml"))
+        with _Capture(["validate", "--profile=en16931", CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, EXIT_OK)   # the reported flag really won
+
 
 class BadConfigStillErrors(_TmpCwd):
     """A misconfigured file surfaces the SAME exit-2 error under --show-config
@@ -247,6 +278,15 @@ class BadConfigStillErrors(_TmpCwd):
         with _Capture(["--show-config"]) as cap:
             self.assertEqual(cap.rc, EXIT_USAGE)
             self.assertIn("error: unknown lang 'fr'", cap.err)
+            self.assertEqual(cap.out, "")
+
+    def test_invalid_profile_value_errors_like_a_bad_flag(self):
+        # T-VHPROF.5: config.py judges no VALUE — the CLI's existing --profile
+        # vocabulary check does, so a bogus config profile is refused here too.
+        self.write(".einvoice.toml", 'profile = "peppol"\n')
+        with _Capture(["--show-config"]) as cap:
+            self.assertEqual(cap.rc, EXIT_USAGE)
+            self.assertIn("error: unknown profile 'peppol'", cap.err)
             self.assertEqual(cap.out, "")
 
 

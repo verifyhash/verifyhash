@@ -716,10 +716,10 @@ python3 -m einvoice info --json | jq -e '(.profiles | index("xrechnung")) and (.
 
 ## 7. Project-wide defaults: the `[tool.einvoice]` config file
 
-Typing `--profile`-adjacent flags on every invocation gets old in a repo where
-every invoice is, say, XRechnung-bound and CI wants strict JSON. The CLI
-accepts opt-in **defaults** for exactly three keys — `format`, `fail-on`,
-`lang` — from a config file, resolved once at startup:
+Typing the same flags on every invocation gets old in a repo where every
+invoice is, say, XRechnung-bound and CI wants strict JSON. The CLI accepts
+opt-in **defaults** for four keys — `format`, `fail-on`, `lang` and `profile`
+— from a config file, resolved once at startup:
 
 1. `.einvoice.toml` in the **current working directory** (keys at the top
    level, no table header). If this file exists it **wins outright** — the
@@ -731,6 +731,7 @@ accepts opt-in **defaults** for exactly three keys — `format`, `fail-on`,
 format = "json"       # "text" (default) | "json" — as if --json were passed
 fail-on = "warning"   # "fatal" (default) | "warning" | "information"
 lang = "de"           # "en" (default) | "de"
+profile = "xrechnung" # "en16931" (default) | "xrechnung" — the RULE SET
 ```
 
 Precedence is strict: **explicit CLI flag > config file > built-in default**.
@@ -738,6 +739,43 @@ So with the table above, `einvoice validate --fail-on=fatal invoice.xml` still
 uses `fatal` — a flag on the command line always beats the file. With no
 config file at all, nothing changes: the defaults are byte-identical to a
 build without this feature.
+
+### `profile` — pin the German rule set once for the whole repo
+
+`profile` takes exactly the two values `--profile` takes, and it is the key a
+German shop actually needs: set it once and every `einvoice validate`,
+`validate-batch` and `receipt` run from that directory grades against the
+XRechnung CIUS (the `BR-DE-*` rules) instead of the EU core. It is honoured by
+those three subcommands — the same three that accept the `--profile` flag.
+
+Measured on `einvoice 0.2.10`, with `corpus/vendored/valid/xr-01.01a_ubl.xml`
+(a KoSIT XRechnung test document) copied into an otherwise empty directory.
+**Without** a config file the CLI grades it under `en16931` and says so, plus
+the CustomizationID notice on stderr:
+
+```sh
+$ einvoice validate xr-01.01a_ubl.xml
+note: document declares CustomizationID urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0, which is the XRechnung CIUS, but this run graded it under profile en16931 — the BR-DE-* rules the document itself asks for were NOT applied, so a pass here does not mean the document is XRechnung-conformant; re-run with --profile xrechnung to check the rule set it declares
+PASS: xr-01.01a_ubl.xml (all implemented fatal rules, profile=en16931)
+Syntax-binding warnings: 0
+```
+
+**With** `.einvoice.toml` carrying one line, the same command applies the
+German rules — and the notice stops firing, because the document now gets the
+rule set it declares:
+
+```sh
+$ printf 'profile = "xrechnung"\n' > .einvoice.toml
+$ einvoice validate xr-01.01a_ubl.xml
+PASS: xr-01.01a_ubl.xml (all implemented fatal rules, profile=xrechnung) — 1 non-fatal warning(s) reported
+  non-fatal findings (advisory — verdict stays PASS; only --fail-on gates on them):
+    [information] BR-DE-TMP-32: The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line.
+Syntax-binding warnings: 0
+```
+
+Precedence still holds: `einvoice validate --profile en16931 xr-01.01a_ubl.xml`
+in that same directory reports `profile=en16931` again — the flag wins, so a
+one-off cross-check against the EU core never requires editing the file.
 
 **Config discovery is current-working-directory only — no parent-directory
 search.** Both files are looked up in the current working directory *alone*.
@@ -757,43 +795,52 @@ a config key is a project-wide default that also applies to `info` and
 `receipt --verify`, where a SARIF or HTML body would be meaningless. The richer
 formats are a per-invocation choice, so they live on the `--format` flag only —
 and because that flag exists (see §5), a `format = "json"` default *can* now be
-overridden per invocation with `--format text`. Second, the keys never touch
-validation:
-`fail-on` moves only the exit-code threshold and `lang` only the human
-message text — findings, `--json` payloads and rule results are identical
-with and without a config file.
+overridden per invocation with `--format text`. Second, **three of the four
+keys leave validation alone — `profile` does not.** `format`, `fail-on` and
+`lang` are presentation and plumbing: `fail-on` moves only the exit-code
+threshold and `lang` only the human message text, so findings, `--json`
+payloads and rule results are identical with and without them. `profile` is
+different in kind — it selects **which rules are applied**, so it changes the
+findings, the `--json` payload and the PASS/FAIL verdict itself. That is the
+whole point of the key, but it means a `.einvoice.toml` in your repo is no
+longer purely cosmetic: a reviewer reading a green CI log has to know which
+profile that repo pinned. `einvoice --show-config` (below) is how you find out
+in one command, and every report line already carries `profile=<p>`.
 
 Misconfiguration is never silently swallowed: an unknown key (`formt = ...`)
 or a non-string value exits `2` with one `error:` line naming the bad key,
-the file, and the accepted set (`fail-on, format, lang`); an invalid value
-(`lang = "fr"`) errors exactly like the equivalent bad flag (`--lang=fr`) —
-same message, same exit `2` (see [`EXIT-CODES.md`](EXIT-CODES.md)). Every
-clause above is pinned by `test_config_file.py` against the live CLI.
+the file, and the accepted set (`fail-on, format, lang, profile`); an invalid
+value (`lang = "fr"`, `profile = "peppol"`) errors exactly like the equivalent
+bad flag (`--lang=fr`, `--profile=peppol`) — same message, same exit `2` (see
+[`EXIT-CODES.md`](EXIT-CODES.md)). Every clause above is pinned by
+`test_config_file.py` against the live CLI.
 
 **See what actually resolved — `einvoice --show-config`.** Because precedence
 mixes three sources (flag, config file, default) it is easy to lose track of
 which one won. `--show-config` is a read-only dry run that resolves `format`,
-`fail-on` and `lang` exactly as a real `validate` run would and prints each
-with its **source** — then exits `0` without reading any invoice or running a
-single rule (like `info`, it writes only stdout, nothing on stderr):
+`fail-on`, `lang` and `profile` exactly as a real `validate` run would and
+prints each with its **source** — then exits `0` without reading any invoice or
+running a single rule (like `info`, it writes only stdout, nothing on stderr):
 
 ```
 $ einvoice --show-config          # in a dir with the config above
 format: json (source: pyproject.toml)
 fail-on: warning (source: pyproject.toml)
 lang: de (source: pyproject.toml)
+profile: xrechnung (source: pyproject.toml)
 
 $ einvoice --fail-on=fatal --show-config
 format: json (source: pyproject.toml)
-fail-on: fatal (source: flag)          # the flag won for THIS key only
-lang: de (source: pyproject.toml)      # the sibling config value survives
+fail-on: fatal (source: flag)               # the flag won for THIS key only
+lang: de (source: pyproject.toml)           # the sibling config value survives
+profile: xrechnung (source: pyproject.toml)
 ```
 
-With no config file present all three report `source: default` and the
-historical values (`text` / `fatal` / `en`). The value **and** its source come
-from the same resolution code the real run uses — there is no second copy of the
-precedence rule to drift — and a misconfigured file still errors `2` here, just
-as a real run would. Pinned by `test_show_config.py`.
+With no config file present all four report `source: default` and the
+historical values (`text` / `fatal` / `en` / `en16931`). The value **and** its
+source come from the same resolution code the real run uses — there is no second
+copy of the precedence rule to drift — and a misconfigured file still errors `2`
+here, just as a real run would. Pinned by `test_show_config.py`.
 
 ## From a repository checkout
 

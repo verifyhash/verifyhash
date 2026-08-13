@@ -98,6 +98,22 @@ class ParentConfigNotDiscovered(_TmpCwd):
         self.assertEqual(cfg, {"lang": "de"})
         self.assertEqual(source, einvoice_config.CONFIG_FILENAME)
 
+    def test_parent_profile_not_discovered_from_child(self):
+        # T-VHPROF.5 makes ``profile`` the one key whose absence changes the
+        # VERDICT, so the no-upward-walk rule now has teeth: a monorepo root
+        # holding `profile = "xrechnung"` does NOT grade a CI job that runs
+        # from a subdirectory under XRechnung. Same contract as lang above,
+        # pinned separately because getting it wrong is now a wrong verdict,
+        # not just a wrong message language.
+        self._write(self._tmp.name, einvoice_config.CONFIG_FILENAME,
+                    'profile = "xrechnung"\n')
+        child = self._empty_child()
+        os.chdir(child)
+        self.assertEqual(einvoice_config.load_config(), {})
+        # Control: the same file IS the config when it is the cwd.
+        self.assertEqual(einvoice_config.load_config(self._tmp.name),
+                         {"profile": "xrechnung"})
+
 
 class ParentPyprojectNotDiscovered(_TmpCwd):
     """A parent ``pyproject.toml`` ``[tool.einvoice]`` table is equally

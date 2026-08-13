@@ -20,6 +20,11 @@ Recognized keys (EXACTLY these — hyphenated bare keys are legal TOML):
   * ``fail-on``  — default ``--fail-on`` severity threshold
                    (``fatal`` | ``warning`` | ``information``).
   * ``lang``     — default ``--lang`` of the human summary (``en`` | ``de``).
+  * ``profile``  — default ``--profile`` RULE SET (``en16931`` | ``xrechnung``).
+                   Unlike the three above this one CHANGES THE VERDICT: it
+                   selects which rules are applied, so a German shop can pin
+                   the XRechnung CIUS once for the whole repo instead of
+                   spelling ``--profile xrechnung`` on every command line.
 
 Precedence: explicit CLI flag > config file > built-in default. The values
 are handed to the CLI as *defaults only*; a flag given on the command line
@@ -30,15 +35,20 @@ examined table raises :class:`ConfigError` naming the bad key and the
 accepted set; so does a non-string value and an unreadable/unparseable
 file. The CLI maps :class:`ConfigError` onto the EXISTING usage-error exit
 (2, see EXIT-CODES.md). An invalid VALUE for a recognized key (e.g.
-``lang = "fr"``) is deliberately NOT judged here: the CLI runs it through
-the very same vocabulary checks a bad ``--lang``/``--fail-on`` flag hits,
-so the error path (message shape + exit 2) is identical to the flag
-equivalent.
+``lang = "fr"``, ``profile = "peppol"``) is deliberately NOT judged here:
+the CLI runs it through the very same vocabulary checks a bad
+``--lang``/``--fail-on``/``--profile`` flag hits, so the error path
+(message shape + exit 2) is identical to the flag equivalent.
 
 TOML parsing: ``tomllib`` when the interpreter ships it (Python >= 3.11),
 else the stdlib-only minimal fallback below — adapted from the parser
 pattern vendored in ``gen_sbom.py`` — so the package keeps its ZERO
 runtime dependencies (test_packaging.py enforces that contract).
+
+Mirror note: ``www/validate/engine/config.py`` is a byte-identical generated
+copy of this file; editing here FORCES ``python3 gen_site.py`` to refresh it
+(and ``manifest.json``), which is what test_packaging.py's WebBundleFreshness
+check demands — never hand-edit the bundled copy.
 
 Standard library only.
 """
@@ -58,7 +68,7 @@ CONFIG_FILENAME = ".einvoice.toml"
 #: The fallback location: the ``[tool.einvoice]`` table in this file.
 PYPROJECT_FILENAME = "pyproject.toml"
 #: The EXACT accepted key set — anything else is an actionable error.
-RECOGNIZED_KEYS = ("fail-on", "format", "lang")
+RECOGNIZED_KEYS = ("fail-on", "format", "lang", "profile")
 
 
 class ConfigError(Exception):

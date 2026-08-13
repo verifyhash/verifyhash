@@ -2,13 +2,16 @@
 """test_config_file.py — pin the CLI config-file contract (T-VHDX.3).
 
 The einvoice CLI accepts opt-in DEFAULTS for ``format`` / ``fail-on`` /
-``lang`` from ``.einvoice.toml`` in the current directory, else from a
-``[tool.einvoice]`` table in ``./pyproject.toml`` (see einvoice/config.py).
+``lang`` / ``profile`` from ``.einvoice.toml`` in the current directory, else
+from a ``[tool.einvoice]`` table in ``./pyproject.toml`` (see
+einvoice/config.py). ``profile`` (T-VHPROF.5) is the one key that changes the
+VERDICT rather than the output shape, and is pinned in BOTH directions below
+(ConfigProfileSelectsRuleSet).
 This suite drives the LIVE CLI (``einvoice.cli.main``) from throwaway temp
 directories — the repo's own ``pyproject.toml`` is NEVER touched or even in
 the lookup path — and pins every clause of the contract:
 
-  * each of the three keys honored from ``.einvoice.toml``;
+  * each of the keys honored from ``.einvoice.toml``;
   * each honored from ``[tool.einvoice]`` in ``pyproject.toml``;
   * an explicit CLI flag OVERRIDES a config value;
   * ``.einvoice.toml`` WINS when both files exist;
@@ -257,10 +260,14 @@ class UnknownKeyErrors(_TmpCwd):
             self.assertEqual(cap.out, "")  # no validation happened
 
     def test_unknown_key_in_pyproject_table(self):
-        self.write("pyproject.toml", '[tool.einvoice]\nprofile = "en16931"\n')
+        # MOVED in T-VHPROF.5: this case used to spell the unknown key
+        # ``profile``, which is now a RECOGNIZED key — the pin encoded the old
+        # three-key world, so the probe (not the assertion) moved to a typo of
+        # it. Same shape, same exit, still a key the CLI has never accepted.
+        self.write("pyproject.toml", '[tool.einvoice]\nprofle = "en16931"\n')
         with _Capture(["validate", CLEAN_FIXTURE]) as cap:
             self.assertEqual(cap.rc, EXIT_USAGE)
-            self.assertIn("error: unknown key 'profile'", cap.err)
+            self.assertIn("error: unknown key 'profle'", cap.err)
             self.assertIn("pyproject.toml", cap.err)
             self.assertIn("fail-on, format, lang", cap.err)
 
@@ -487,6 +494,80 @@ class UnknownKeyAlongsideValidKeys(_TmpCwd):
             self.assertEqual(cap.rc, EXIT_USAGE)
             self.assertIn("error: unknown key 'formt'", cap.err)
             self.assertIn(".einvoice.toml", cap.err)
+
+
+class ConfigProfileSelectsRuleSet(_TmpCwd):
+    """T-VHPROF.5: ``profile`` is the FIRST config key that changes the VERDICT.
+
+    A German shop pins ``profile = "xrechnung"`` once and every ``einvoice``
+    command in that directory grades against the XRechnung CIUS. The probe is
+    CLEAN_FIXTURE, which is deliberately en16931-clean but XRechnung-fatal
+    (BR-DE-2), so the two rule sets disagree on its verdict — exit 0 vs exit 1
+    is therefore proof the rule set really moved, not just a label.
+
+    Both directions are pinned: the config applies, AND an explicit
+    ``--profile`` on the command line still beats it (flag > config > default).
+    """
+
+    def test_config_profile_changes_the_verdict_einvoice_toml(self):
+        self.write(".einvoice.toml", 'profile = "xrechnung"\n')
+        with _Capture(["validate", CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, EXIT_FAIL)      # BR-DE-* really applied
+            self.assertIn("BR-DE-2", cap.out)
+
+    def test_config_profile_from_pyproject_table(self):
+        self.write("pyproject.toml", '[tool.einvoice]\nprofile = "xrechnung"\n')
+        with _Capture(["validate", CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, EXIT_FAIL)
+            self.assertIn("BR-DE-2", cap.out)
+
+    def test_explicit_flag_beats_config_profile(self):
+        # The config says xrechnung; the command line says en16931. The flag
+        # wins, so the same file passes and the report line says so.
+        self.write(".einvoice.toml", 'profile = "xrechnung"\n')
+        with _Capture(["validate", "--profile", "en16931",
+                       CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, EXIT_OK)
+            self.assertIn("profile=en16931", cap.out)
+
+    def test_no_config_still_defaults_to_en16931(self):
+        # The ⛔ no-default-change guard: an empty directory grades under the
+        # EU core exactly as it always has.
+        with _Capture(["validate", CLEAN_FIXTURE]) as cap:
+            self.assertEqual(cap.rc, EXIT_OK)
+            self.assertIn("profile=en16931", cap.out)
+
+    def test_bad_profile_value_errors_like_a_bad_flag(self):
+        # Value correctness is judged by the CLI's EXISTING --profile
+        # vocabulary check, not a second one in config.py: byte-identical
+        # stderr for the config form and the flag form.
+        self.write(".einvoice.toml", 'profile = "peppol"\n')
+        with _Capture(["validate", CLEAN_FIXTURE]) as from_config:
+            pass
+        os.remove(os.path.join(self._tmp.name, ".einvoice.toml"))
+        with _Capture(["validate", "--profile=peppol", CLEAN_FIXTURE]) as flag:
+            pass
+        self.assertEqual(from_config.rc, EXIT_USAGE)
+        self.assertEqual(flag.rc, EXIT_USAGE)
+        self.assertEqual(from_config.err, flag.err)
+        self.assertIn("error: unknown profile 'peppol'", from_config.err)
+
+    def test_config_profile_reaches_receipt_and_batch(self):
+        # ``--profile`` is accepted by validate / validate-batch / receipt, and
+        # the resolved config value reaches ALL of them (one ``profile`` local
+        # in _main, no per-subcommand lookup).
+        self.write(".einvoice.toml", 'profile = "xrechnung"\n')
+        with _Capture(["receipt", CLEAN_FIXTURE, "--json"]) as cap:
+            self.assertEqual(cap.rc, EXIT_FAIL)      # XRechnung verdict FAIL
+            body = json.loads(cap.out)
+            self.assertEqual(body["receipt"]["profile"], "xrechnung")
+        # validate-batch over a directory holding just the clean fixture.
+        batch_dir = os.path.join(self._tmp.name, "batch")
+        os.mkdir(batch_dir)
+        shutil.copy(CLEAN_FIXTURE, os.path.join(batch_dir, "inv.xml"))
+        with _Capture(["validate-batch", batch_dir, "--json"]) as cap:
+            self.assertEqual(cap.rc, EXIT_FAIL)
+            self.assertEqual(json.loads(cap.out)["profile"], "xrechnung")
 
 
 if __name__ == "__main__":

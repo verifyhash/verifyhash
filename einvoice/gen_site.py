@@ -1972,23 +1972,94 @@ def render_landing():
       "report it prints, and applies the two-element fix until the invoice "
       "passes.</p>")
     # FIRST-USE snippet (T-VHERG.9): the landing taught no command at all, so
-    # an arriving evaluator had nothing to copy. BYTE-IDENTICAL to the snippet
-    # www/validate/index.html already ships (render_validate, the pip-install
-    # fallback block) — one taught first run across the site, no second
-    # spelling to drift. Both lines are runnable from a clean pip install:
-    # `invoice.xml` is the reader's own file, so no repository checkout is
-    # needed and none is claimed.
+    # an arriving evaluator had nothing to copy.
+    #
+    # T-VHOUT.1 — SHOW WHAT THE TOOL SAYS BACK, NOT JUST WHAT TO TYPE.
+    # Re-measured on the LIVE page 2026-08-13: https://verifyhash.com/einvoice/
+    # served 200 / 41,554 B with 8 <pre> blocks; extracting every block,
+    # stripping tags, unescaping and classifying each line by its first token
+    # gave 8 COMMANDS and 0 OUTPUTS. The entire product IS the report it emits,
+    # so a page that shows only the commands inverts the order a German
+    # evaluator compares in: the KoSIT validator's output is five seconds of
+    # searching away, ours required an install first.
+    #
+    # The defect is the RATIO, not the count. This stays the 2nd of 8 blocks
+    # and NO 9th block is added — the one block a first-time evaluator actually
+    # reads simply gains the engine's real answer, so the page goes from
+    # 8 blocks / 0 outputs to 8 blocks / 1 output without getting longer in
+    # commands.
+    #
+    # PROVENANCE — nothing below is hand-typed. The PASS body is lifted
+    # verbatim from QUICKSTART.md:182-183 and the FAIL body from
+    # QUICKSTART.md:207-214. That donor is not prose someone once pasted: it is
+    # pinned character-for-character against the live engine by
+    # test_docs_example_output.py, which replays QUICKSTART's own
+    # `cat > invoice.xml <<'XML'` heredoc plus the `sed … > broken.xml`
+    # derivation inside a tempdir OUTSIDE the repo and byte-compares stdout to
+    # the shown block; test_quickstart.py additionally re-runs the commands.
+    # So this block cannot drift from the engine without a registered gate
+    # going red. QUICKSTART's filenames are already this page's own
+    # placeholders (invoice.xml / broken.xml), and QUICKSTART never mentions
+    # `examples/`, so the checkout-labelling rule in
+    # test_site_command_truth.py cannot fire on it.
+    #
+    # NOT captured by driving the CLI at render time: `grep -n
+    # 'subprocess\|check_output' gen_site.py` returns ZERO hits — this
+    # generator has no process-execution machinery — and adding some would make
+    # site generation depend on a working install of the package it documents,
+    # to duplicate a guarantee two registered gates already provide.
+    #
+    # The install line keeps the exact spelling www/validate/index.html ships
+    # (render_validate's pip-install fallback): one taught first run across the
+    # site, no second spelling to drift. The block is deliberately no longer
+    # BYTE-IDENTICAL to that one, because only this one carries the verdicts.
     w("<p>Or go straight to a verdict on an invoice of your own &mdash; "
-      "Python&nbsp;3.10+, zero dependencies, two lines:</p>")
-    w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
-      "einvoice validate --profile xrechnung invoice.xml</code></pre>")
-    w("<p>Exit code 0 means no implemented fatal rule fired, 1 means at least "
-      "one did (the first is named on stdout), 3 means the file could not be "
-      "read as XML. <code>--profile xrechnung</code> adds the German "
-      "KoSIT layer on top of EN&nbsp;16931; drop it for the European core "
-      "rules alone. Add <code>--format json</code> for the full finding list, "
-      "and <code>einvoice --explain BR-DE-15</code> prints the remediation "
-      "entry for any rule id you get back.</p>")
+      "Python&nbsp;3.10+, zero dependencies. Here is the whole first run, "
+      "including what the checker prints back:</p>")
+    w("<pre><code>$ python3 -m pip install verifyhash-einvoice\n"
+      "$ einvoice validate --profile xrechnung invoice.xml\n"
+      "PASS: invoice.xml (all implemented fatal rules, profile=xrechnung)\n"
+      "Syntax-binding warnings: 0\n"
+      "\n"
+      "$ sed '/BuyerReference/d' invoice.xml &gt; broken.xml\n"
+      "$ einvoice validate --profile xrechnung broken.xml; echo \"exit=$?\"\n"
+      "FAIL: broken.xml\n"
+      "  BR-DE-15: The element 'Buyer reference' (BT-10) must be "
+      "transmitted.\n"
+      "  offending element: cbc:BuyerReference\n"
+      "  how to fix: einvoice --explain BR-DE-15\n"
+      "  rule page:  https://verifyhash.com/einvoice/rules/BR-DE-15/\n"
+      "  1 finding(s) total: 1 fatal, 0 non-fatal (--format json carries "
+      "every field of each)\n"
+      "Syntax-binding warnings: 0\n"
+      "exit=1</code></pre>")
+    w("<p><strong>That is real output, not a mock-up.</strong> Both verdict "
+      "bodies are lifted character-for-character from the "
+      "repository&rsquo;s <code>QUICKSTART.md</code>, where a build gate "
+      "replays the same commands in a scratch directory and byte-compares the "
+      "engine&rsquo;s stdout against them, so they cannot drift out of date "
+      "silently. They were produced by a repository checkout at "
+      "<strong>einvoice&nbsp;%s</strong>, running on the minimal sample "
+      "invoice QUICKSTART writes out &mdash; not on a customer file. This "
+      "site and the PyPI wheel publish on separate schedules, so the build "
+      "<code>pip install</code> hands you can be older than the one above: on "
+      "2026-08-13 the newest release on PyPI was 0.2.9. Run "
+      "<code>einvoice --version</code> against your own install before "
+      "assuming these bytes reproduce character-for-character.</p>"
+      % _h(_ENGINE_VERSION))
+    w("<p>The exit code is the contract a CI gate should read, not the summary "
+      "text: 0 means no implemented fatal rule fired, 1 means at least one "
+      "did, 3 means the file could not be read as XML. "
+      "<code>--profile xrechnung</code> adds the German KoSIT layer on top of "
+      "EN&nbsp;16931; drop it for the European core rules alone, but note the "
+      "asymmetry &mdash; a clean <code>en16931</code> run says nothing about "
+      "the German layer. Add <code>--format json</code> for the full finding "
+      "list. Every failure prints both routes to a fix: "
+      "<code>einvoice --explain BR-DE-15</code> gives the remediation entry "
+      "offline for any rule id you get back, and the <code>rule page:</code> "
+      'URL resolves to <a href="rules/BR-DE-15/index.html">the BR-DE-15 '
+      "page</a> here &mdash; the rule text, the official German KoSIT "
+      "wording, the business term it binds (BT-10) and the fix.</p>")
     # ZUGFeRD / FACTUR-X PDF CONTAINER AS INPUT (T-VHDE.2). This route was
     # UNTAGGED prose on this page and entirely ABSENT from the German page —
     # www/de/'s only zugferd sentence was "eine rohe CII-.xml braucht keinen

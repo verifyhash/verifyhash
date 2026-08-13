@@ -121,10 +121,24 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 <div class="onramp" id="onramp">
 <h2>Free on-ramp</h2>
 <p>New here? The fastest way in is the <a href="walkthrough/index.html">5-minute worked walkthrough</a>: it takes a broken XRechnung invoice, runs the checker, shows the real report it prints, and applies the two-element fix until the invoice passes.</p>
-<p>Or go straight to a verdict on an invoice of your own &mdash; Python&nbsp;3.10+, zero dependencies, two lines:</p>
-<pre><code>python3 -m pip install verifyhash-einvoice
-einvoice validate --profile xrechnung invoice.xml</code></pre>
-<p>Exit code 0 means no implemented fatal rule fired, 1 means at least one did (the first is named on stdout), 3 means the file could not be read as XML. <code>--profile xrechnung</code> adds the German KoSIT layer on top of EN&nbsp;16931; drop it for the European core rules alone. Add <code>--format json</code> for the full finding list, and <code>einvoice --explain BR-DE-15</code> prints the remediation entry for any rule id you get back.</p>
+<p>Or go straight to a verdict on an invoice of your own &mdash; Python&nbsp;3.10+, zero dependencies. Here is the whole first run, including what the checker prints back:</p>
+<pre><code>$ python3 -m pip install verifyhash-einvoice
+$ einvoice validate --profile xrechnung invoice.xml
+PASS: invoice.xml (all implemented fatal rules, profile=xrechnung)
+Syntax-binding warnings: 0
+
+$ sed '/BuyerReference/d' invoice.xml &gt; broken.xml
+$ einvoice validate --profile xrechnung broken.xml; echo "exit=$?"
+FAIL: broken.xml
+  BR-DE-15: The element 'Buyer reference' (BT-10) must be transmitted.
+  offending element: cbc:BuyerReference
+  how to fix: einvoice --explain BR-DE-15
+  rule page:  https://verifyhash.com/einvoice/rules/BR-DE-15/
+  1 finding(s) total: 1 fatal, 0 non-fatal (--format json carries every field of each)
+Syntax-binding warnings: 0
+exit=1</code></pre>
+<p><strong>That is real output, not a mock-up.</strong> Both verdict bodies are lifted character-for-character from the repository&rsquo;s <code>QUICKSTART.md</code>, where a build gate replays the same commands in a scratch directory and byte-compares the engine&rsquo;s stdout against them, so they cannot drift out of date silently. They were produced by a repository checkout at <strong>einvoice&nbsp;0.2.10</strong>, running on the minimal sample invoice QUICKSTART writes out &mdash; not on a customer file. This site and the PyPI wheel publish on separate schedules, so the build <code>pip install</code> hands you can be older than the one above: on 2026-08-13 the newest release on PyPI was 0.2.9. Run <code>einvoice --version</code> against your own install before assuming these bytes reproduce character-for-character.</p>
+<p>The exit code is the contract a CI gate should read, not the summary text: 0 means no implemented fatal rule fired, 1 means at least one did, 3 means the file could not be read as XML. <code>--profile xrechnung</code> adds the German KoSIT layer on top of EN&nbsp;16931; drop it for the European core rules alone, but note the asymmetry &mdash; a clean <code>en16931</code> run says nothing about the German layer. Add <code>--format json</code> for the full finding list. Every failure prints both routes to a fix: <code>einvoice --explain BR-DE-15</code> gives the remediation entry offline for any rule id you get back, and the <code>rule page:</code> URL resolves to <a href="rules/BR-DE-15/index.html">the BR-DE-15 page</a> here &mdash; the rule text, the official German KoSIT wording, the business term it binds (BT-10) and the fix.</p>
 <p><strong>A ZUGFeRD 2.x / Factur-X PDF is valid input.</strong> The hybrid container is not a separate product to us: a PDF/A-3 e-invoice carries the very same <code>rsm:CrossIndustryInvoice</code> XML as an embedded attachment, so you hand the container to the command you already know. <span data-claim="pdf-container-input"><code>einvoice validate invoice.pdf</code> pulls that attachment out <strong>with the Python standard library alone</strong> &mdash; no PyPDF, no Ghostscript, no network &mdash; and grades it under <em>exactly</em> the rules it would apply to the same XML on its own. It is <strong>not a second engine</strong>: the extracted CII runs through the identical <code>rules.ALL_RULES</code> core, with the same <code>--profile</code> values and the same exit codes as a loose <code>.xml</code>. <code>validate-batch</code> walks PDFs the same way</span>:</p>
 <pre><code>einvoice validate --profile xrechnung invoice.pdf</code></pre>
 <p>On the Factur-X fixture that ships in this repository (<code>corpus/pdf/facturx-valid.pdf</code>, a repository checkout file, not a wheel file), <code>einvoice validate</code> exits <strong>0</strong> under the CLI&rsquo;s default <code>en16931</code> profile and <strong>1</strong> with <code>--profile xrechnung</code> &mdash; three fatal violations (<code>BR-DE-23-b</code>, <code>BR-DE-31</code>, <code>BR-TMP-3</code>) and two warnings. The German CIUS layer applies to a container&rsquo;s payload exactly as it does to loose XML; the packaging changes nothing about which rules fire.</p>

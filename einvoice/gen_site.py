@@ -184,7 +184,9 @@ DE_VALIDATE_DIR = os.path.join(DE_DIR, "validate")
 # OPTIONAL commercial license at the SAME published prices ($29 single
 # developer / $290 vendor team) that buys support and prioritised
 # rule-corpus update notices — never permission and never compliance. It is
-# a TRANSLATION of an existing argument: no German-only price, discount,
+# not a plain translation: beyond the English page's argument it also carries
+# a German-only "Woher die Dateien kommen" provenance section. The TERMS,
+# however, are identical in both editions: no German-only price, discount,
 # deadline or urgency may ever appear here, and the empty-CHECKOUT_URL
 # fallback renders in German rather than a dead or invented checkout link.
 # The two licensing pages carry hreflang alternates in BOTH directions.
@@ -2699,6 +2701,18 @@ def render_licensing():
       "<code>einvoice</code> forever under Apache-2.0 without paying anything. "
       "The commercial license simply buys you the support and update notices "
       "described above.</p>")
+
+    w("<h2>The free official tools</h2>")
+    w("<p>So the picture is complete: the "
+      '<a href="%s">KoSIT validator</a> is the <strong>official</strong> '
+      "reference implementation for XRechnung checking, and it is free and "
+      'open source; <a href="%s">Mustangproject</a> is free open-source '
+      "software too. Both cost you nothing, and no license on this page "
+      "replaces them or is required by them. Which tool is right for which "
+      "job &mdash; including the points where the other two do more (XSD "
+      "schema validation, complete Peppol BIS ecosystems, writing ZUGFeRD "
+      'PDFs) &mdash; is set out in the honest <a href="../compare/index.html">'
+      "comparison</a>.</p>" % (_h(_KOSIT_VALIDATOR_URL), _h(_MUSTANG_URL)))
 
     w("<h2>Questions, or want to know when checkout opens?</h2>")
     w("<p>Email <a href=\"mailto:%s\">%s</a> &mdash; the private commercial "

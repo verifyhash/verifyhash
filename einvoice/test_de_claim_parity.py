@@ -52,6 +52,8 @@ runs in well under a second. Run: ``python3 test_de_claim_parity.py``
 
 from __future__ import annotations
 
+import html as _html
+import json
 import os
 import re
 import sys
@@ -63,6 +65,8 @@ sys.path.insert(0, HERE)
 import gen_site as _gen  # noqa: E402
 
 WWW_DIR = os.path.join(HERE, "www")
+CATALOG_PATH = os.path.join(HERE, "remediation_catalog.json")
+DE_WALK_PAGE = "de/walkthrough/index.html"
 
 # The two pages in scope. Deliberately ONLY these: the landing pair is where
 # the German limitation prose lives and where the EN/DE pairing is meaningful.
@@ -268,6 +272,172 @@ class ClaimParity(unittest.TestCase):
             '<span data-claim="no-xsd">text</span>',
             "gen_site._claim no longer emits the site's data-claim wrapper "
             "convention")
+
+
+# ---------------------------------------------------------------------------
+# The German walkthrough's finding cards (T-VHDEWALK.1).
+#
+# Same class of failure as the one above, one page over: a German page that
+# silently serves ENGLISH. www/de/walkthrough/ is the German developer's first
+# ten minutes, and for a year its three finding cards printed the engine's
+# English `title` / `fix_hint` while remediation_catalog.json already held a
+# German `title_de` / `fix_de` for every one of those rule ids — 50 of them
+# lifted VERBATIM from the official KoSIT XRechnung Schematron. The named
+# incumbent (the KoSIT validator) is German by construction, so the page lost
+# on the exact axis it is differentiated on, and no test noticed because no
+# test read the two sides against each other.
+#
+# This pin reads BOTH sides at test time — it parses the generated page and
+# loads the catalog — and hard-codes NO German whatsoever, so regenerating
+# remediation_catalog.json cannot turn it into a stale snapshot assertion.
+# ---------------------------------------------------------------------------
+
+_FINDING_RE = re.compile(r'<div class="finding">(.*?)</div>', re.S)
+_FIRST_CODE_RE = re.compile(r"<code>([^<]+)</code>")
+_H3_RE = re.compile(r"<h3\b[^>]*>(.*?)</h3>", re.S)
+_HINT_RE = re.compile(r'<p class="hint"[^>]*>(.*?)</p>', re.S)
+_PROV_RE = re.compile(r'<p class="prov-de"[^>]*>(.*?)</p>', re.S)
+
+
+def _text(fragment):
+    """Visible text of an HTML fragment: tags dropped, entities resolved."""
+    return _html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+
+
+class GermanWalkthroughFindingCards(unittest.TestCase):
+    """Every finding card on www/de/walkthrough/ reads German where the
+    catalog has German — and says where that German came from."""
+
+    @classmethod
+    def setUpClass(cls):
+        path = os.path.join(WWW_DIR, *DE_WALK_PAGE.split("/"))
+        if not os.path.exists(path):
+            raise AssertionError(
+                "www/%s does not exist — run `python3 gen_site.py` first"
+                % DE_WALK_PAGE)
+        with open(path, encoding="utf-8") as fh:
+            cls.page = fh.read()
+        with open(CATALOG_PATH, encoding="utf-8") as fh:
+            cls.catalog = json.load(fh)["rules"]
+        # The English strings that must NOT be showing: the live report the
+        # page renders from, keyed by rule id.
+        with open(_gen.EX_REPORT, encoding="utf-8") as fh:
+            report = json.load(fh)
+        cls.english = {v.get("rule", ""): v
+                       for v in report.get("violations") or []}
+        # (rule_id, heading_text, hint_text, provenance_text) per card.
+        cls.cards = []
+        for block in _FINDING_RE.findall(cls.page):
+            rid = _FIRST_CODE_RE.search(block)
+            h3 = _H3_RE.search(block)
+            hint = _HINT_RE.search(block)
+            prov = _PROV_RE.search(block)
+            cls.cards.append((
+                rid.group(1).strip() if rid else "",
+                _text(h3.group(1)) if h3 else "",
+                _text(hint.group(1)) if hint else "",
+                _text(prov.group(1)) if prov else "",
+            ))
+
+    def test_the_page_has_one_card_per_reported_finding(self):
+        """Guards the pin itself: a parser that silently matched nothing would
+        make every assertion below vacuously true."""
+        self.assertTrue(self.english, "examples report.json has no violations")
+        self.assertEqual(
+            [c[0] for c in self.cards], list(self.english),
+            "www/%s finding cards %r do not match the report's rule ids %r — "
+            "the card parser or the page structure changed"
+            % (DE_WALK_PAGE, [c[0] for c in self.cards], list(self.english)))
+
+    def test_cards_show_the_catalog_german_not_the_english_machine_output(self):
+        """THE PIN. For every card whose rule has a non-empty title_de /
+        fix_de, the card must show THAT string — and must not be showing the
+        English `title` / `fix_hint` the engine emitted. Where the catalog is
+        silent, the English fallback is required instead (never a blank card,
+        never an invented translation)."""
+        for rule, heading, hint, _prov in self.cards:
+            entry = self.catalog.get(rule)
+            with self.subTest(rule=rule):
+                self.assertIsNotNone(
+                    entry, "%s: not in remediation_catalog.json" % rule)
+                en = self.english.get(rule) or {}
+                for field_de, field_en, shown, label in (
+                        ("title_de", "title", heading, "card heading"),
+                        ("fix_de", "fix_hint", hint, "card fix hint")):
+                    german = (entry.get(field_de) or "").strip()
+                    english = (en.get(field_en) or "").strip()
+                    if german:
+                        self.assertEqual(
+                            shown, german,
+                            "%s: %s does not show the catalog's %s. The "
+                            "German walkthrough must render the catalog's "
+                            "German, not the engine's English machine output "
+                            "— re-run `python3 gen_site.py` after wiring "
+                            "render_de_walkthrough to the catalog."
+                            % (rule, label, field_de))
+                        if english and english != german:
+                            self.assertNotEqual(
+                                shown, english,
+                                "%s: %s is the ENGLISH %s while the catalog "
+                                "has a %s" % (rule, label, field_en, field_de))
+                    else:
+                        # Catalog silent -> English fallback, never blank.
+                        self.assertTrue(
+                            shown, "%s: %s is empty" % (rule, label))
+                        self.assertEqual(
+                            shown, english,
+                            "%s: catalog has no %s, so the %s must fall back "
+                            "to the engine's English %s verbatim (nothing is "
+                            "translated at render time)"
+                            % (rule, field_de, label, field_en))
+
+    def test_each_card_states_where_its_german_came_from(self):
+        """A reader must be able to tell the official KoSIT wording from a
+        translation this project wrote. The expected token is chosen by the
+        catalog's own de_source, so a card cannot be relabelled without the
+        catalog changing under it."""
+        for rule, _heading, _hint, prov in self.cards:
+            entry = self.catalog.get(rule) or {}
+            with self.subTest(rule=rule):
+                self.assertTrue(
+                    prov, "%s: finding card carries no <p class=\"prov-de\"> "
+                          "provenance line" % rule)
+                has_german = bool((entry.get("title_de") or "").strip()
+                                  or (entry.get("fix_de") or "").strip())
+                if not has_german:
+                    continue
+                de_source = entry.get("de_source", "")
+                token = _gen._DE_TOKEN.get(de_source)
+                self.assertIsNotNone(
+                    token, "%s: unrecognised de_source %r — gen_site._DE_TOKEN "
+                           "has no label for it" % (rule, de_source))
+                self.assertIn(
+                    token, prov,
+                    "%s: de_source is %r but the provenance line does not say "
+                    "%r: %r" % (rule, de_source, token, prov))
+                if de_source != "kosit":
+                    self.assertNotIn(
+                        _gen._DE_TOKEN["kosit"], prov,
+                        "%s: de_source is %r, but the card presents its "
+                        "German as the official KoSIT text (constitution: a "
+                        "translation is never labelled official): %r"
+                        % (rule, de_source, prov))
+
+    def test_the_page_no_longer_calls_its_findings_english(self):
+        """The paragraph under the cards used to open by telling the reader
+        the title and fix hint above were unchanged English machine output.
+        That sentence is false the moment the cards render German."""
+        # The two literals below are a RETIRED claim asserted ABSENT — not a
+        # German string the page must contain. An absence assertion cannot rot
+        # into a stale snapshot when remediation_catalog.json is regenerated,
+        # which is why the pin above hard-codes no German and this one may.
+        text = _text(self.page)
+        for claim in ("unveränderte Maschinenausgabe (Englisch)",
+                      "unveraenderte Maschinenausgabe (Englisch)"):
+            self.assertNotIn(
+                claim, text,
+                "www/%s still claims its findings are unchanged English "
+                "machine output, but the cards render German" % DE_WALK_PAGE)
 
 
 if __name__ == "__main__":

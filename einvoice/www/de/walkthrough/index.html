@@ -299,20 +299,23 @@ einvoice validate --profile xrechnung invoice.xml</code></pre>
 <p class="summary">Die Engine meldet <code>valid: false</code> f&uuml;r <code>examples/01-missing-fields/broken.xml</code> unter dem Profil <code>xrechnung</code>: insgesamt <code>3</code> Befunde, davon <code>2</code> fatal und <code>0</code> Warnung. Jeder Befund nennt die verletzte Regel, die betroffenen EN-16931-Gesch&auml;ftsbegriffe und einen konkreten Korrekturhinweis. Die Regel-ID f&uuml;hrt zur ausf&uuml;hrlichen Referenzseite.</p>
 <div class="finding">
 <p class="fhead"><a href="../../rules/BR-DE-2/index.html"><code>BR-DE-2</code></a> <span class="sev">fatal</span> <code>BG-6</code></p>
-<h3>SELLER CONTACT (BG-6) must be transmitted.</h3>
-<p class="hint">Add the required element at `/ubl:Invoice/cac:AccountingSupplierParty`: SELLER CONTACT (BG-6) must be transmitted.</p>
+<h3 lang="de">Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.</h3>
+<p class="hint" lang="de">Ergänzen Sie das erforderliche Element bei `/ubl:Invoice/cac:AccountingSupplierParty`: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.</p>
+<p class="prov-de">Deutsche Fassung: Titel = Amtlicher KoSIT-Text, wortgleich aus dem offiziellen XRechnung-Schematron; Korrekturhinweis = Übersetzung dieses Projekts.</p>
 </div>
 <div class="finding">
 <p class="fhead"><a href="../../rules/BR-DE-15/index.html"><code>BR-DE-15</code></a> <span class="sev">fatal</span> <code>BT-10</code></p>
-<h3>Buyer reference (BT-10) must be transmitted (non-empty).</h3>
-<p class="hint">Add the required element at `cbc:BuyerReference`: Buyer reference (BT-10) must be transmitted (non-empty).</p>
+<h3 lang="de">Das Element "Buyer reference" (BT-10) muss übermittelt werden.</h3>
+<p class="hint" lang="de">Ergänzen Sie das erforderliche Element bei `cbc:BuyerReference`: Das Element "Buyer reference" (BT-10) muss übermittelt werden.</p>
+<p class="prov-de">Deutsche Fassung: Titel = Amtlicher KoSIT-Text, wortgleich aus dem offiziellen XRechnung-Schematron; Korrekturhinweis = Übersetzung dieses Projekts.</p>
 </div>
 <div class="finding">
 <p class="fhead"><a href="../../rules/BR-DE-TMP-32/index.html"><code>BR-DE-TMP-32</code></a> <span class="sev">information</span> <code>BG-14</code> <code>BG-26</code> <code>BT-72</code></p>
-<h3>An invoice should state the delivery/service date via BT-72 (Actual delivery date), BG-14 (Invoicing period) or a BG-26 (Invoice line period) on EVERY line.</h3>
-<p class="hint">Correct `cac:Delivery/cbc:ActualDeliveryDate` so that an invoice should state the delivery/service date via BT-72 (Actual delivery date), BG-14 (Invoicing period) or a BG-26 (Invoice line period) on EVERY line.</p>
+<h3 lang="de">Eine Rechnung sollte zur Angabe des Liefer-/Leistungsdatums entweder BT-72 "Actual delivery date", BG-14 "Invoicing period" oder in jeder Rechnungsposition BG-26 "Invoice line period" enthalten.</h3>
+<p class="hint" lang="de">Korrigieren Sie `cac:Delivery/cbc:ActualDeliveryDate`, sodass gilt: Eine Rechnung sollte zur Angabe des Liefer-/Leistungsdatums entweder BT-72 "Actual delivery date", BG-14 "Invoicing period" oder in jeder Rechnungsposition BG-26 "Invoice line period" enthalten.</p>
+<p class="prov-de">Deutsche Fassung: Titel = Amtlicher KoSIT-Text, wortgleich aus dem offiziellen XRechnung-Schematron; Korrekturhinweis = Übersetzung dieses Projekts.</p>
 </div>
-<p>Titel und Korrekturhinweis oben sind die unver&auml;nderte Maschinenausgabe (Englisch). Denselben Befund gibt die CLI mit <code>--lang de</code> auf Deutsch aus: wo das offizielle KoSIT-Artefakt einen deutschen Text mitliefert, exakt diesen, sonst eine klar als &Uuml;bersetzung gekennzeichnete Fassung. Die beiden fatalen Befunde (<code>BR-DE-2</code> und <code>BR-DE-15</code>) sind der Grund f&uuml;r die Ablehnung. Der <code>information</code>-Befund ist beratend &mdash; wir lassen ihn stehen, damit dies eine minimale Zwei-Feld-Korrektur bleibt. F&uuml;r die vollst&auml;ndige Erl&auml;uterung einer Regel-ID aus einem Fehlschlag dient <code>einvoice --explain BR-DE-15</code> &mdash; das liest keine Rechnung und zeigt Anforderung, BT-/BG-Begriffe, XML-Position, den Ein-Zeilen-Fix und den w&ouml;rtlichen offiziellen Schematron-Assert (<code>--lang de</code> f&uuml;r den deutschen Text).</p>
+<p>Titel und Korrekturhinweis oben stehen auf Deutsch, weil sie aus dem Regelkatalog stammen (<code>title_de</code> / <code>fix_de</code>) &mdash; derselben Quelle, aus der die CLI mit <code>--lang de</code> und die Regel-Referenzseiten sch&ouml;pfen. Bei <code>3</code> der <code>3</code> Befunde oben ist der deutsche Titel der amtliche KoSIT-Wortlaut; katalogweit gilt das f&uuml;r <code>50</code> von <code>297</code> Regeln, die &uuml;brigen <code>247</code> tragen eine als solche gekennzeichnete &Uuml;bersetzung dieses Projekts. Die Zeile unter jeder Karte sagt, welcher Fall vorliegt. Die beiden fatalen Befunde (<code>BR-DE-2</code> und <code>BR-DE-15</code>) sind der Grund f&uuml;r die Ablehnung. Der <code>information</code>-Befund ist beratend &mdash; wir lassen ihn stehen, damit dies eine minimale Zwei-Feld-Korrektur bleibt. F&uuml;r die vollst&auml;ndige Erl&auml;uterung einer Regel-ID aus einem Fehlschlag dient <code>einvoice --explain BR-DE-15</code> &mdash; das liest keine Rechnung und zeigt Anforderung, BT-/BG-Begriffe, XML-Position, den Ein-Zeilen-Fix und den w&ouml;rtlichen offiziellen Schematron-Assert (<code>--lang de</code> f&uuml;r den deutschen Text).</p>
 </section>
 <section class="step">
 <h2>4. Die Korrektur anwenden</h2>

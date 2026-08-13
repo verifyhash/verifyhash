@@ -65,7 +65,10 @@ page per rule with NO omission branch: the set of generated page directories is
 exactly ``set(einvoice.remediation.load_catalog().keys())``.
 
 Self-containment (hard requirement): every catalog-derived string is escaped
-through :func:`html.escape` (quote=True) before it reaches the markup, and the
+through :func:`html.escape` before it reaches the markup — :func:`_h`
+(quote=True) everywhere, and :func:`_ht` (quote=False, ``&``/``<``/``>`` still
+escaped) for the handful of German text nodes whose catalogue wording quotes a
+business-term name and must stay greppable against the catalogue — and the
 only styling is one inline ``<style>`` block. There are NO external CSS/JS/CDN
 references, no web fonts, no ``<script>``, no ``<img>``, no analytics — each
 page opens offline with zero network requests.
@@ -826,6 +829,26 @@ _DE_NOTE = {
 # The provenance token each de_source must surface (asserted by the test).
 _DE_TOKEN = {"kosit": "Amtlicher KoSIT-Text", "translation": "Übersetzung"}
 
+# German-only variant of _DE_NOTE for the German walkthrough's finding cards,
+# where an English parenthetical would be noise. Same vocabulary (_DE_TOKEN's
+# two tokens) and the same discipline, but split per FIELD, because a finding
+# card shows BOTH the title and the fix hint and their provenance differs:
+# for a 'kosit' rule the catalog's title_de is the KoSIT <sch:assert> text
+# verbatim while fix_de is project-authored around it (the same distinction
+# einvoice.report.GERMAN_PROVENANCE['de'] draws for `--explain --lang de`).
+# The "" key covers a catalog entry with no German at all — the card then falls
+# back to the engine's English strings and must SAY so rather than imply German.
+_DE_NOTE_WALK = {
+    "kosit": ("Deutsche Fassung: Titel = Amtlicher KoSIT-Text, wortgleich aus "
+              "dem offiziellen XRechnung-Schematron; Korrekturhinweis = "
+              "Übersetzung dieses Projekts."),
+    "translation": ("Deutsche Fassung: Übersetzung dieses Projekts — für "
+                    "diese Regel liefert das KoSIT-Artefakt keinen amtlichen "
+                    "deutschen Text."),
+    "": ("Keine deutsche Fassung im Katalog — Titel und Korrekturhinweis "
+         "stehen oben unverändert auf Englisch."),
+}
+
 
 # ---------------------------------------------------------------------------
 # PER-RULE SYNTAX BINDING (T-VHRULE.1)
@@ -1062,6 +1085,29 @@ def _h(value):
     if value is None:
         return ""
     return html.escape(str(value), quote=True)
+
+
+def _ht(value):
+    """HTML-escape for a TEXT NODE — like :func:`_h` but keeps ``"`` and ``'``.
+
+    ``&``, ``<`` and ``>`` are still escaped, so nothing catalog-derived can
+    open an element or an entity; only the two quote characters are left as
+    themselves. That is safe *because the caller places the result between
+    tags, never inside an attribute value* — inside a text node a quote
+    terminates nothing. Do NOT use this for an attribute; use :func:`_h`.
+
+    WHY IT EXISTS (T-VHDEWALK.1). The German catalogue strings quote EN 16931
+    business-term names inline — ``Das Element "Buyer reference" (BT-10) muss
+    übermittelt werden.`` — so ``quote=True`` ships them as
+    ``&quot;Buyer reference&quot;`` and the rendered German is no longer a
+    substring of ``remediation_catalog.json``'s ``title_de``. The German
+    walkthrough's parity pin (``test_de_claim_parity.WalkthroughGermanText``)
+    compares the page against the catalogue byte for byte, and a reader who
+    greps the shipped page for the KoSIT sentence should find it as written.
+    """
+    if value is None:
+        return ""
+    return html.escape(str(value), quote=False)
 
 
 def render_page(rule_id, entry, indexable=True):
@@ -5125,11 +5171,32 @@ def render_de_walkthrough(catalog):
       % (_h(json.dumps(report.get("valid"))), _h(source), _h(profile),
          violation_count, fatal_count, warning_count))
 
+    # Per-card German provenance, counted off the catalog at generation time
+    # (same shape as the landing page's n_kosit_german computation) so the
+    # sentence below the cards can never drift from what the cards show.
+    n_cards_kosit = 0
     for v in violations:
         rule = v.get("rule", "")
         severity = v.get("severity", "")
-        vtitle = v.get("title", "")
-        hint = v.get("fix_hint", "")
+        # GERMAN TEXT, FROM THE CATALOG — not from the English report.json.
+        # This is the exact pair render_page() renders as <p class="title-de">
+        # and <dt>Fix (Deutsch)</dt> on all 297 rule pages; on a German page
+        # the same two strings are the primary wording, not an addendum.
+        # (einvoice.remediation.resolve_message()/official_message() were the
+        # obvious reuse but they resolve `message_de` — the KoSIT assert
+        # sentence used by the CLI report — and expose no title_de/fix_de
+        # resolver, so the entry keys are read here the way render_page does.)
+        entry = catalog.get(rule) or {}
+        title_de = entry.get("title_de") or ""
+        fix_de = entry.get("fix_de") or ""
+        # FALLBACK: a catalog silent on German keeps the engine's English
+        # string rather than blanking the card. NOTHING is translated here.
+        vtitle = title_de or v.get("title", "")
+        hint = fix_de or v.get("fix_hint", "")
+        de_source = entry.get("de_source", "") if (title_de or fix_de) else ""
+        de_note = _DE_NOTE_WALK.get(de_source, _DE_NOTE_WALK["translation"])
+        if de_source == "kosit":
+            n_cards_kosit += 1
         terms = v.get("terms") or []
         terms_html = " ".join("<code>%s</code>" % _h(t) for t in terms)
         # Link the rule id back to its per-rule reference page (relative, resolves
@@ -5143,15 +5210,30 @@ def render_de_walkthrough(catalog):
         w('<div class="finding">')
         w('<p class="fhead">%s <span class="sev">%s</span> %s</p>'
           % (rule_html, _h(severity), terms_html))
-        w("<h3>%s</h3>" % _h(vtitle))
-        w('<p class="hint">%s</p>' % _h(hint))
+        # _ht (not _h): text nodes, and the catalog's German quotes business
+        # term names inline — see _ht's docstring.
+        w('<h3 lang="de">%s</h3>' % _ht(vtitle))
+        w('<p class="hint" lang="de">%s</p>' % _ht(hint))
+        w('<p class="prov-de">%s</p>' % _ht(de_note))
         w("</div>")
 
-    w("<p>Titel und Korrekturhinweis oben sind die unver&auml;nderte "
-      "Maschinenausgabe (Englisch). Denselben Befund gibt die CLI mit "
-      "<code>--lang de</code> auf Deutsch aus: wo das offizielle "
-      "KoSIT-Artefakt einen deutschen Text mitliefert, exakt diesen, sonst "
-      "eine klar als &Uuml;bersetzung gekennzeichnete Fassung. Die beiden "
+    # Catalog-wide German provenance, counted here (not hard-coded) so this
+    # sentence stays true through any regeneration of remediation_catalog.json.
+    # Both counts are restricted to entries that ACTUALLY carry German, so
+    # "%d von %d" can never report a subset larger than its superset.
+    _de_entries = [e for e in catalog.values()
+                   if e.get("title_de") and e.get("fix_de")]
+    n_cat_de = len(_de_entries)
+    n_cat_kosit = sum(1 for e in _de_entries if e.get("de_source") == "kosit")
+    w("<p>Titel und Korrekturhinweis oben stehen auf Deutsch, weil sie aus "
+      "dem Regelkatalog stammen (<code>title_de</code> / <code>fix_de</code>) "
+      "&mdash; derselben Quelle, aus der die CLI mit <code>--lang de</code> "
+      "und die Regel-Referenzseiten sch&ouml;pfen. Bei <code>%d</code> der "
+      "<code>%d</code> Befunde oben ist der deutsche Titel der amtliche "
+      "KoSIT-Wortlaut; katalogweit gilt das f&uuml;r <code>%d</code> von "
+      "<code>%d</code> Regeln, die &uuml;brigen <code>%d</code> tragen eine "
+      "als solche gekennzeichnete &Uuml;bersetzung dieses Projekts. Die Zeile "
+      "unter jeder Karte sagt, welcher Fall vorliegt. Die beiden "
       "fatalen Befunde (%s) sind der Grund f&uuml;r die Ablehnung. Der "
       "<code>information</code>-Befund ist beratend &mdash; wir lassen ihn "
       "stehen, damit dies eine minimale Zwei-Feld-Korrektur bleibt. F&uuml;r "
@@ -5161,7 +5243,9 @@ def render_de_walkthrough(catalog):
       "XML-Position, den Ein-Zeilen-Fix und den w&ouml;rtlichen offiziellen "
       "Schematron-Assert (<code>--lang de</code> f&uuml;r den deutschen "
       "Text).</p>"
-      % " und ".join("<code>%s</code>" % _h(r) for r in fatal_rules))
+      % (n_cards_kosit, len(violations), n_cat_kosit, n_cat_de,
+         n_cat_de - n_cat_kosit,
+         " und ".join("<code>%s</code>" % _h(r) for r in fatal_rules)))
     w("</section>")
 
     # ---- Schritt 4: die Korrektur -----------------------------------------

@@ -56,7 +56,7 @@ Standard library only.
 import os
 import re
 
-try:  # Python 3.11+
+try:  # tomllib entered the stdlib in Python 3.11
     import tomllib  # type: ignore
     _HAVE_TOMLLIB = True
 except ModuleNotFoundError:  # Python 3.8 - 3.10: minimal fallback below

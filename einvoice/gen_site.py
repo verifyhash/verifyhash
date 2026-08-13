@@ -126,6 +126,53 @@ import og_card as _og_card  # noqa: E402
 # here at render time, so the card cannot outlive the numbers it advertises.
 from einvoice import capabilities as _capabilities  # noqa: E402
 
+# --------------------------------------------------------------------------- #
+# The MINIMUM PYTHON VERSION the site is allowed to state — ONE value, derived  #
+# from the package's own `requires-python`, never hand-typed at a page.         #
+# --------------------------------------------------------------------------- #
+# Every page that tells a reader which interpreter they need (the landing
+# on-ramp, both walkthroughs, both validator fallbacks, and the JSON-LD
+# operatingSystem string) renders _MIN_PYTHON. Before this was derived the file
+# carried eight hand-typed copies of the fact and five of them had drifted to
+# "3.10+", excluding readers on pinned enterprise images (Ubuntu 20.04 = 3.8,
+# Debian 11 = 3.9, RHEL 8 = 3.8) whom the package actually supports.
+# test_www_claims.py re-reads pyproject.toml at test time and fails on any page
+# that states a different minimum.
+PYPROJECT_TOML = os.path.join(HERE, "pyproject.toml")
+
+
+def _min_python_from_pyproject(path=PYPROJECT_TOML):
+    """Return the site's minimum-Python string (e.g. ``"3.8+"``).
+
+    Reads `[project] requires-python` out of pyproject.toml with a regex
+    rather than a TOML parser: this host is on 3.10, which has no `tomllib`,
+    and the zero-dependency contract forbids `tomli`. Comment lines cannot
+    match (`^\\s*requires-python` never matches a line whose first non-space
+    character is `#`), and only the `>=X.Y` shape this project actually
+    declares is accepted — anything else is a hard error rather than a
+    silently wrong claim on five live pages.
+    """
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    m = re.search(r'^\s*requires-python\s*=\s*"([^"]+)"', text, re.M)
+    if not m:
+        raise SystemExit("gen_site: no requires-python in %s" % path)
+    spec = m.group(1).strip()
+    floor = re.match(r"^>=\s*(\d+\.\d+)$", spec)
+    if not floor:
+        raise SystemExit(
+            "gen_site: requires-python is %r; only a plain '>=X.Y' floor can "
+            "be rendered as a minimum-version claim — teach "
+            "_min_python_from_pyproject() the new shape before shipping it"
+            % spec)
+    return floor.group(1) + "+"
+
+
+_MIN_PYTHON = _min_python_from_pyproject()
+# The same value with the site's non-breaking space, for the prose that keeps
+# "Python" and the number on one line.
+_MIN_PYTHON_NBSP = "Python&nbsp;" + _MIN_PYTHON
+
 # The generated site tree lives under einvoice/www/rules/<RULE-ID>/index.html.
 SITE_DIR = os.path.join(HERE, "www")
 RULES_DIR = os.path.join(SITE_DIR, "rules")
@@ -1655,10 +1702,10 @@ _LD_LICENSE_ID = "Apache-2.0"
 # renders ("reine Python-3-Standardbibliothek", "null Abhaengigkeiten") — it is
 # not a machine translation of a new English sentence.
 _LD_OPERATING_SYSTEM = {
-    "en": ("Any operating system with a Python 3.8+ interpreter — pure Python "
-           "standard library, zero third-party dependencies (no Java, no "
-           "Saxon, no network access)"),
-    "de": ("Jedes Betriebssystem mit Python 3.8+ — reine "
+    "en": ("Any operating system with a Python " + _MIN_PYTHON + " interpreter"
+           " — pure Python standard library, zero third-party dependencies "
+           "(no Java, no Saxon, no network access)"),
+    "de": ("Jedes Betriebssystem mit Python " + _MIN_PYTHON + " — reine "
            "Python-3-Standardbibliothek, null Abhängigkeiten (kein Java, "
            "kein Saxon, kein Netzwerkzugriff)"),
 }
@@ -2014,7 +2061,7 @@ def render_landing():
     # site, no second spelling to drift. The block is deliberately no longer
     # BYTE-IDENTICAL to that one, because only this one carries the verdicts.
     w("<p>Or go straight to a verdict on an invoice of your own &mdash; "
-      "Python&nbsp;3.10+, zero dependencies. Here is the whole first run, "
+      + _MIN_PYTHON_NBSP + ", zero dependencies. Here is the whole first run, "
       "including what the checker prints back:</p>")
     w("<pre><code>$ python3 -m pip install verifyhash-einvoice\n"
       "$ einvoice validate --profile xrechnung invoice.xml\n"
@@ -3749,7 +3796,7 @@ def render_de():
       + " und zieht "
       "<strong>keine einzige Abh&auml;ngigkeit</strong> nach "
       "(<code>dependencies = []</code> in <code>pyproject.toml</code>, "
-      "Python&nbsp;3.8+). Kein Java, kein Saxon, kein Netzzugriff beim "
+      + _MIN_PYTHON_NBSP + "). Kein Java, kein Saxon, kein Netzzugriff beim "
       "Pr&uuml;fen:</p>")
     w("<pre><code>%s</code></pre>" % _h(cmd_pip_pypi))
     w("<p>Das legt das Kommando <code>einvoice</code> in den PATH &mdash; "
@@ -4653,7 +4700,8 @@ def render_walkthrough(catalog):
     # (test_doc_commands_from_wheel.py) uses for exactly that situation, and
     # test_site_command_truth.py re-checks it for this page.
     w("<p>You can reproduce every step yourself. One install puts the "
-      "<code>einvoice</code> console script on your PATH — Python&nbsp;3.10+, "
+      "<code>einvoice</code> console script on your PATH — "
+      + _MIN_PYTHON_NBSP + ", "
       "zero dependencies, no network at validation time:</p>")
     w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
       "einvoice validate --profile xrechnung invoice.xml</code></pre>")
@@ -4963,7 +5011,8 @@ def render_de_walkthrough(catalog):
     # test_site_command_truth.py.
     w("<p>Sie k&ouml;nnen jeden Schritt selbst nachvollziehen. Eine "
       "Installation legt das Kommandozeilenwerkzeug <code>einvoice</code> in "
-      "Ihren PATH &mdash; Python&nbsp;3.10+, keine Abh&auml;ngigkeiten, bei "
+      "Ihren PATH &mdash; " + _MIN_PYTHON_NBSP
+      + ", keine Abh&auml;ngigkeiten, bei "
       "der Pr&uuml;fung kein Netz:</p>")
     w("<pre><code>python3 -m pip install verifyhash-einvoice\n"
       "einvoice validate --profile xrechnung invoice.xml</code></pre>")
@@ -5886,7 +5935,7 @@ _VALIDATE_TEXT = {
         "load_btn": ('<p><button id="load-btn" type="button" class="load">'
                      "Load validator (~%d&nbsp;MB)</button></p>"),
         "fallback_para": ("<p>No browser run today? The identical engine is a pip install away "
-                          "(Python&nbsp;3.10+, zero dependencies):</p>"),
+                          "(" + _MIN_PYTHON_NBSP + ", zero dependencies):</p>"),
         "h2_step2": "<h2>Step 2 — pick an invoice</h2>",
         "dropzone": ('<label class="dropzone" id="dropzone" for="file-input">'
                      "Drag &amp; drop an invoice here, or click to choose a file "
@@ -6052,7 +6101,8 @@ _VALIDATE_TEXT = {
                      "Validator laden (~%d&nbsp;MB)</button></p>"),
         "fallback_para": ("<p>Heute lieber nicht im Browser? Dieselbe Engine "
                           "ist einen pip-Install entfernt "
-                          "(Python&nbsp;3.10+, keine Abh&auml;ngigkeiten):</p>"),
+                          "(" + _MIN_PYTHON_NBSP
+                          + ", keine Abh&auml;ngigkeiten):</p>"),
         "h2_step2": "<h2>Schritt 2 &mdash; Rechnung ausw&auml;hlen</h2>",
         "dropzone": ('<label class="dropzone" id="dropzone" for="file-input">'
                      "Rechnung hierher ziehen &amp; ablegen oder klicken, um "

@@ -134,12 +134,18 @@ def _quoted_list(blob):
 def parse_pyproject(text):
     """Extract the packaging contract from pyproject.toml as a dict.
 
-    Keys: name, version, dependencies(list), packages(list),
+    Keys: name, version, requires_python, dependencies(list), packages(list),
     package_data(dict pkg -> [globs]), scripts(dict name -> "module:func").
+
+    ``requires_python`` is the RAW specifier string (e.g. ``">=3.8"``); it is
+    the single source of truth for the interpreter floor, and
+    test_www_claims.py reads it through this same reader so no page can state
+    a minimum Python version the package does not actually declare.
     """
     project = _table_body(text, "project")
     name_m = re.search(r'^\s*name\s*=\s*"([^"]+)"', project, re.M)
     ver_m = re.search(r'^\s*version\s*=\s*"([^"]+)"', project, re.M)
+    reqpy_m = re.search(r'^\s*requires-python\s*=\s*"([^"]+)"', project, re.M)
     dep_m = re.search(r"^\s*dependencies\s*=\s*\[(.*?)\]", project, re.M | re.S)
     deps = _quoted_list(dep_m.group(1)) if dep_m else None
 
@@ -165,6 +171,7 @@ def parse_pyproject(text):
     return {
         "name": name_m.group(1) if name_m else None,
         "version": ver_m.group(1) if ver_m else None,
+        "requires_python": reqpy_m.group(1) if reqpy_m else None,
         "dependencies": deps,
         "packages": packages,
         "package_data": package_data,

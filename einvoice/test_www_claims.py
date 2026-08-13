@@ -38,10 +38,16 @@ from einvoice import parser_cii, rules
 # as a NAME, not a module — test_pypi_fact_is_static_not_probed keeps this
 # module's namespace free of new module objects.
 from einvoice.validate import CII_ROOT_LOCALNAME
+# The dependency-free pyproject.toml reader this repo already ships (there is
+# no tomllib on the interpreter this suite runs on, and the zero-dependency
+# contract forbids adding one). Imported as a NAME, not a module, for the same
+# reason as CII_ROOT_LOCALNAME above.
+from test_install import parse_pyproject
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW_DIR = os.path.join(HERE, "www")
 FIXTURES = os.path.join(HERE, "fixtures")
+PYPROJECT = os.path.join(HERE, "pyproject.toml")
 
 # Fixtures used by the probes (all vendored in the repo; no network).
 UBL_CREDITNOTE = os.path.join(FIXTURES, "creditnote-invalid-typecode_ubl.xml")
@@ -333,6 +339,48 @@ PAGES_AFFIRMING_CII_ROOT = (
 )
 
 
+# ---------------------------------------------------------------------------
+# MINIMUM-PYTHON CLAIM (T-VHPY.1) — every page must state the interpreter floor
+# the PACKAGE declares, and never a higher one.
+#
+# What went wrong before this pin existed: gen_site.py held the fact as eight
+# hand-typed literals and five had drifted upward, so the landing page, both
+# walkthroughs and both validator pages told readers they needed a newer
+# interpreter than the wheel asks for. That excludes exactly the reader the
+# product is pitched at — someone on a pinned enterprise image (Ubuntu 20.04,
+# Debian 11, RHEL 8 all ship an interpreter below the number those pages
+# named) who was in fact fully supported. A false EXCLUSION is as costly as a
+# false capability claim, which is why it belongs in this file.
+#
+# The expected value is DERIVED at test time from pyproject.toml's
+# requires-python — the same string the wheel's Requires-Python metadata and
+# PyPI's JSON API carry — so this gate cannot itself become a stale copy.
+# ---------------------------------------------------------------------------
+
+# A version CLAIM shape: the word "python", whitespace, a dotted version, "+".
+# The separator is REQUIRED, which is what keeps the landing page's real host
+# path (".../lib/python3.10/site-packages", a directory that exists, not a
+# statement about what a reader needs) out of the match set.
+_MIN_PY_CLAIM_RE = re.compile(r"python\s+(\d+\.\d+)\+")
+
+# Only a plain ">=X.Y" floor can be rendered as an "X.Y+" page claim; any other
+# specifier shape must fail loudly here rather than be silently reinterpreted.
+_REQUIRES_PYTHON_FLOOR_RE = re.compile(r"^>=\s*(\d+\.\d+)$")
+
+
+def declared_min_python():
+    """The interpreter floor the package declares, as a bare ``X.Y`` string."""
+    with open(PYPROJECT, encoding="utf-8") as fh:
+        spec = parse_pyproject(fh.read())["requires_python"]
+    assert spec, "pyproject.toml declares no requires-python"
+    floor = _REQUIRES_PYTHON_FLOOR_RE.match(spec.strip())
+    assert floor, (
+        "requires-python is %r; this gate only understands a plain '>=X.Y' "
+        "floor. Teach it the new shape (and gen_site.py's "
+        "_min_python_from_pyproject) before shipping it." % spec)
+    return floor.group(1)
+
+
 class TestWwwClaims(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -524,6 +572,41 @@ class TestWwwClaims(unittest.TestCase):
                 PYPI_DISTRIBUTION, self.pages[rel],
                 "www/%s never names the real distribution %r — an install-"
                 "facing page that cannot be acted on" % (rel, PYPI_DISTRIBUTION))
+
+    def test_pages_state_the_declared_minimum_python(self):
+        """No generated page may state a minimum Python version other than the
+        one pyproject.toml declares.
+
+        Read off disk, from every www/**/*.html the generator wrote. A page
+        that states nothing is fine (most rule pages do not); a page that
+        states a DIFFERENT floor is a lie in the direction that costs us the
+        reader, so it fails here.
+        """
+        floor = declared_min_python()
+        stating = []
+        for rel in sorted(self.pages):
+            found = sorted(set(_MIN_PY_CLAIM_RE.findall(self.pages[rel])))
+            if not found:
+                continue
+            stating.append(rel)
+            wrong = [v for v in found if v != floor]
+            self.assertEqual(
+                wrong, [],
+                "www/%s states a minimum Python of %s, but the package "
+                "declares a floor of %s (pyproject.toml requires-python). "
+                "Fix the value in gen_site.py's _min_python_from_pyproject "
+                "derivation and REGENERATE — never hand-edit www/."
+                % (rel, ", ".join(v + "+" for v in wrong), floor + "+"))
+
+        # If the wording ever changes so that no page states a floor at all,
+        # the loop above would pass vacuously. It must not: the on-ramp pages
+        # exist to tell a reader whether the tool runs on their interpreter.
+        self.assertTrue(
+            stating,
+            "no generated page states a minimum Python version at all — "
+            "either the install on-ramps lost the fact, or the claim shape "
+            "%r no longer matches what gen_site.py renders"
+            % _MIN_PY_CLAIM_RE.pattern)
 
     def test_pypi_fact_is_static_not_probed(self):
         """This guard must derive nothing from the outside world. Every module

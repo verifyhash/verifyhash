@@ -6,7 +6,12 @@ embedding contract.
 Supported public API (the names in :data:`__all__`, back-compat within a
 report ``schemaVersion``):
 
-    * :mod:`einvoice.validate` — the validation orchestration module.
+    * :mod:`einvoice.validate` — the validation orchestration module, which is
+      ALSO callable: ``einvoice.validate(path_or_buffer, profile=...)`` is an
+      exact alias of :func:`einvoice.validate_file` (same arguments, same
+      ``en16931`` default, same :class:`Result`, same exceptions), mirroring
+      the ``einvoice validate <file>`` command. ``import einvoice.validate``
+      and ``einvoice.validate.<name>`` are unchanged.
     * :func:`einvoice.validate_file` — validate a path or binary bytes buffer.
     * :func:`einvoice.validate_root` — validate an already-parsed UBL root.
     * :class:`einvoice.Result` — the validation outcome (``.valid`` +
@@ -31,6 +36,7 @@ without notice.
 from __future__ import annotations
 
 import os as _os
+import types as _types
 import typing as _typing
 
 from . import validate  # noqa: F401  (submodule kept importable; see API.md)
@@ -45,6 +51,84 @@ __version__ = "0.2.10"
 __all__ = ["validate", "validate_file", "validate_root", "Result",
            "NotWellFormed", "validate_batch", "fails_at", "capabilities",
            "validate_bytes"]
+
+
+# --------------------------------------------------------------------------
+# WHY ``einvoice.validate`` IS CALLABLE (T-VHAPI.1).
+#
+# ``validate`` is the shortest, most guessable spelling of the one thing this
+# package does, and it is the FIRST name in ``__all__``, sitting beside
+# ``validate_file`` / ``validate_bytes`` / ``validate_root`` / ``validate_batch``
+# — so a developer reading ``dir(einvoice)`` or ``help(einvoice)`` reads it as
+# the general entry point. It was the re-exported orchestration SUBMODULE, so
+# ``einvoice.validate(b"<a/>")`` raised ``TypeError: 'module' object is not
+# callable``. Nothing published was ever untrue (API.md has always typed this
+# row "module"); it was an ergonomics trap, not a false claim. Two honest
+# reconciliations existed. The RUNNER-UP was to drop ``validate`` from
+# ``__all__`` so the public list held only callables and types: it is the
+# smaller edit, but it fixes the trap by hiding the name rather than making the
+# guess work — ``einvoice.validate(...)`` would still raise ``TypeError`` for
+# anyone who typed it — and it deletes a published name that ``from einvoice
+# import *`` users and the frozen nine-name contract in api_contract.json
+# already carry, which costs a stability-policy break for zero new capability.
+# The CHOSEN fix keeps the name and makes the guess resolve: the submodule
+# object gets a ``ModuleType`` SUBCLASS with ``__call__`` forwarding verbatim
+# to ``validate_file``. Nothing is renamed, moved or re-implemented — no new
+# rule logic, no new semantics, no second code path. ``einvoice.validate`` is
+# still a module by ``isinstance``/``inspect.ismodule`` (so ``import
+# einvoice.validate``, ``from einvoice.validate import Result`` and the
+# ``{"kind": "module"}`` contract pin are byte-identical), and calling it is
+# now exactly ``validate_file`` — the same correspondence the CLI already has,
+# where ``einvoice validate <file>`` also defaults to ``en16931``.
+#
+# The alias adds NO tolerance ``validate_file`` lacks: raw ``bytes`` are not a
+# path, so ``einvoice.validate(b"<a/>")`` raises the same ``FileNotFoundError``
+# ``validate_file(b"<a/>")`` does. Wrap them (``io.BytesIO(payload)``) or use
+# ``validate_bytes``. Deliberately no divergence: a fourth entry point with its
+# own accepted-input rules would be a new asymmetry, and einvoice/README.md
+# already has a section on the three entry points' existing ones.
+#
+# MEASURED in a clean venv against the BUILT wheel (`einvoice 0.2.10`), not the
+# source tree, before and after:
+#   before: einvoice.validate(b"<a/>") -> TypeError: 'module' object is not callable
+#   after:  einvoice.validate("<invoice>.xml") -> Result, rule-for-rule equal to
+#           einvoice.validate_file(same); import einvoice.validate still yields
+#           <class 'module'> for isinstance/inspect.ismodule.
+# Regenerating www/validate/engine/ is expected: the bundle is a byte-identical
+# copy of the package, so gen_site.py was re-run (only __init__.py + the
+# manifest hash move) and test_web_bundle.py re-passes.
+# --------------------------------------------------------------------------
+
+class _ValidateModule(_types.ModuleType):
+    """Type of :data:`einvoice.validate`: the orchestration submodule, callable.
+
+    A :class:`types.ModuleType` subclass, so every module behaviour
+    (``import einvoice.validate``, attribute access, ``inspect.ismodule``)
+    is unchanged; ``__call__`` forwards to :func:`einvoice.validate_file`.
+    """
+
+    def __call__(
+        self,
+        path: str | _os.PathLike[str] | _typing.BinaryIO,
+        profile: str = "en16931",
+    ) -> Result:
+        """Alias of :func:`einvoice.validate_file` — identical in every way.
+
+        Same accepted inputs (a filesystem path, or a binary file-like object
+        such as ``io.BytesIO``; UBL, UN/CEFACT CII, or a Factur-X/ZUGFeRD PDF
+        container), the same ``profile="en16931"`` default, the same
+        :class:`Result` return, and the same
+        :class:`einvoice.NotWellFormed` on malformed input. It exists so the
+        guessable spelling resolves to the right function instead of raising
+        ``TypeError``; it adds no rule logic and changes no verdict.
+        """
+        return validate_file(path, profile=profile)
+
+
+#: In-place ``__class__`` swap on the ALREADY-IMPORTED submodule object, so
+#: ``einvoice.validate`` and ``sys.modules["einvoice.validate"]`` stay the same
+#: object and no import order changes.
+validate.__class__ = _ValidateModule
 
 
 def validate_batch(

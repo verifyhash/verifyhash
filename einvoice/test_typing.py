@@ -36,11 +36,15 @@ GOOD = os.path.join(
 # constructors (that is the callable a user invokes, and the object that
 # carries a resolvable, ``return``-annotated signature).
 #
-# The fifth ``__all__`` name, ``validate``, is DELIBERATELY not here: it is the
-# re-exported orchestration *submodule* (see einvoice/__init__.py), not a
-# callable, so ``get_type_hints`` on it is meaningless — it is skipped on
-# purpose and asserted to be a module below.
+# MOVED PIN (T-VHAPI.1): ``validate`` used to be excluded here and asserted
+# NOT callable — that pin encoded the ergonomics trap it is now fixed, so it is
+# strengthened rather than dropped. ``einvoice.validate`` is still the
+# re-exported orchestration *submodule*, but its object now carries a
+# ``ModuleType`` subclass whose ``__call__`` forwards to ``validate_file``, so
+# it has a real annotated signature and belongs in this sweep like any other
+# public callable. The callable introspected is that ``__call__``.
 API_CALLABLES = {
+    "validate": type(einvoice.validate).__call__,
     "validate_file": einvoice.validate_file,
     "validate_root": einvoice.validate_root,
     "Result": einvoice.Result.__init__,
@@ -61,13 +65,40 @@ class HintsResolve(unittest.TestCase):
                 self.assertIn("return", hints,
                               "%s: needs a return annotation" % name)
 
-    def test_validate_submodule_entry_is_skipped_not_callable(self):
-        # Documents why 'validate' is absent from API_CALLABLES: it is the
-        # submodule, not a callable — get_type_hints would be meaningless.
+    def test_validate_submodule_is_both_a_module_and_callable(self):
+        # The guessable short spelling must not be a bare module again: it is
+        # the FIRST name in __all__, so `einvoice.validate(...)` raising
+        # `TypeError: 'module' object is not callable` is the trap T-VHAPI.1
+        # closed. Both halves are pinned, because the fix is only honest if
+        # the module half survives byte-identically.
+        import io
         import types
         self.assertIn("validate", einvoice.__all__)
+        # Module half: import, isinstance and inspect all unchanged.
+        import einvoice.validate as _submodule
+        self.assertIs(_submodule, einvoice.validate)
         self.assertIsInstance(einvoice.validate, types.ModuleType)
-        self.assertNotIn("validate", API_CALLABLES)
+        self.assertEqual(einvoice.validate.__name__, "einvoice.validate")
+        self.assertIs(einvoice.validate.validate_file, einvoice.validate_file)
+        # Callable half: it is an EXACT alias of validate_file — same default
+        # profile, same Result, same violations, no rule logic of its own.
+        self.assertTrue(callable(einvoice.validate))
+        with open(GOOD, "rb") as fh:
+            payload = fh.read()
+        aliased = einvoice.validate(io.BytesIO(payload))
+        direct = einvoice.validate_file(io.BytesIO(payload))
+        self.assertIsInstance(aliased, einvoice.Result)
+        self.assertIs(aliased.valid, direct.valid)
+        self.assertEqual([v.rule_id for v in aliased.violations],
+                         [v.rule_id for v in direct.violations])
+        # ... and the explicit-profile path agrees too.
+        for profile in ("en16931", "xrechnung"):
+            with self.subTest(profile=profile):
+                a = einvoice.validate(io.BytesIO(payload), profile=profile)
+                d = einvoice.validate_file(io.BytesIO(payload),
+                                           profile=profile)
+                self.assertEqual([v.rule_id for v in a.violations],
+                                 [v.rule_id for v in d.violations])
 
 
 class ReturnAnnotationMatchesRuntime(unittest.TestCase):

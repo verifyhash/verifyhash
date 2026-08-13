@@ -89,7 +89,7 @@ class ExitCode0(unittest.TestCase):
     """0 = success / no fatal violations."""
 
     def test_pass_returncode_and_message(self):
-        with _Capture(["validate", PASS_FIXTURE]) as cap:
+        with _Capture(["validate", "--profile", "en16931", PASS_FIXTURE]) as cap:
             self.assertEqual(cap.rc, EXIT_OK)
             # Documented actionable message on stdout.
             self.assertIn("PASS:", cap.out)
@@ -427,9 +427,9 @@ class SubprocessSpotCheck(unittest.TestCase):
             cwd=HERE, capture_output=True)
 
     def test_pass_and_fail_via_module(self):
-        ok = self._run("validate", PASS_FIXTURE)
+        ok = self._run("validate", "--profile", "en16931", PASS_FIXTURE)
         self.assertEqual(ok.returncode, EXIT_OK, ok.stderr)
-        bad = self._run("validate", FAIL_FIXTURE)
+        bad = self._run("validate", "--profile", "en16931", FAIL_FIXTURE)
         self.assertEqual(bad.returncode, EXIT_FAIL, bad.stderr)
 
 

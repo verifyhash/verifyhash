@@ -122,7 +122,7 @@ class ValidateBatchDir(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             good, bad, hostile = make_mixed_dir(tmp)
-            proc = _run("validate-batch", tmp)
+            proc = _run("validate-batch", "--profile", "en16931", tmp)
         self.assertEqual(proc.returncode, EXIT_FAIL, proc.stderr)
         out = proc.stdout
         # one status line per file, correct verdict each
@@ -140,7 +140,7 @@ class ValidateBatchDir(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             _copy(PASS_FIXTURE, os.path.join(tmp, "g1.xml"))
             _copy(PASS_FIXTURE, os.path.join(tmp, "g2.xml"))
-            proc = _run("validate-batch", tmp)
+            proc = _run("validate-batch", "--profile", "en16931", tmp)
         self.assertEqual(proc.returncode, EXIT_OK, proc.stderr)
         self.assertIn("2 files: 2 passed, 0 failed", proc.stdout)
 
@@ -152,7 +152,7 @@ class ValidateBatchDir(unittest.TestCase):
             _copy(PASS_FIXTURE, os.path.join(tmp, "good.xml"))
             with open(os.path.join(tmp, "hostile.xml"), "wb") as fh:
                 fh.write(HOSTILE_XML)
-            proc = _run("validate-batch", tmp)
+            proc = _run("validate-batch", "--profile", "en16931", tmp)
         self.assertEqual(proc.returncode, EXIT_PARSE, proc.stderr)
 
 
@@ -278,7 +278,7 @@ class SingleFileUnchanged(unittest.TestCase):
     passes/fails as before and validate-batch did not shadow it."""
 
     def test_validate_single_file_pass(self):
-        with _Capture(["validate", PASS_FIXTURE]) as cap:
+        with _Capture(["validate", "--profile", "en16931", PASS_FIXTURE]) as cap:
             pass
         self.assertEqual(cap.code, EXIT_OK, cap.stderr)
         self.assertIn("PASS", cap.stdout)
@@ -368,16 +368,17 @@ class BatchTextNamesItsRules(unittest.TestCase):
         The proof needs a run whose violated rules are NOT the ones the feature
         was developed against (examples/01-missing-fields fires BR-DE-2 and
         BR-DE-15), so it uses the mixed corpus dir this file already builds:
-        under the CLI default profile en16931 the only violated rule in it is
-        BR-CL-01, from creditnote-invalid-typecode_ubl.xml. A hard-coded
+        under the explicitly-gated profile en16931 the only violated rule in it
+        is BR-CL-01, from creditnote-invalid-typecode_ubl.xml. A hard-coded
         BR-DE-2 (or any other canned id) fails here twice over — it is not in
         the run's finding set, and the run's finding set does not contain it.
         """
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             make_mixed_dir(tmp)
-            text = _run("validate-batch", tmp)
-            machine = _run("validate-batch", "--json", tmp)
+            text = _run("validate-batch", "--profile", "en16931", tmp)
+            machine = _run("validate-batch", "--profile", "en16931",
+                           "--json", tmp)
         self.assertEqual(text.returncode, EXIT_FAIL, text.stderr)
         violated = {v["rule"]
                     for f in json.loads(machine.stdout)["files"]

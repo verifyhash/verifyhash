@@ -128,7 +128,8 @@ class Version(unittest.TestCase):
 
 class Quiet(unittest.TestCase):
     def test_quiet_pass_emits_no_human_stdout_exit0(self):
-        with _Capture(["validate", "--quiet", PASS_FIXTURE]) as cap:
+        with _Capture(["validate", "--profile", "en16931",
+                       "--quiet", PASS_FIXTURE]) as cap:
             self.assertEqual(cap.rc, EXIT_OK)
             self.assertEqual(cap.out, "", "quiet must silence the PASS summary")
 
@@ -163,7 +164,7 @@ class ExitCodeContract(unittest.TestCase):
     paths — nothing in this task may have moved them."""
 
     def test_0_pass(self):
-        with _Capture(["validate", PASS_FIXTURE]) as cap:
+        with _Capture(["validate", "--profile", "en16931", PASS_FIXTURE]) as cap:
             self.assertEqual(cap.rc, EXIT_OK)
             self.assertTrue(cap.out.startswith("PASS: "), cap.out)
 
@@ -204,7 +205,7 @@ class HumanOutputUnchanged(unittest.TestCase):
     (the '--quiet' work must not have perturbed the loud path)."""
 
     def test_pass_summary_shape(self):
-        with _Capture(["validate", PASS_FIXTURE]) as cap:
+        with _Capture(["validate", "--profile", "en16931", PASS_FIXTURE]) as cap:
             self.assertIn("(all implemented fatal rules, profile=en16931)",
                           cap.out)
             self.assertIn("Syntax-binding warnings:", cap.out)
@@ -219,8 +220,8 @@ class Stdin(unittest.TestCase):
             return fh.read()
 
     def test_stdin_pass_matches_file(self):
-        with _Capture(["validate", PASS_FIXTURE]) as onfile, \
-                _Capture(["validate", "-"],
+        with _Capture(["validate", "--profile", "en16931", PASS_FIXTURE]) as onfile, \
+                _Capture(["validate", "--profile", "en16931", "-"],
                          stdin_bytes=self._read(PASS_FIXTURE)) as onstdin:
             self.assertEqual(onstdin.rc, onfile.rc)
             self.assertEqual(onstdin.rc, EXIT_OK)
@@ -263,7 +264,8 @@ class Stdin(unittest.TestCase):
             self.assertNotIn("root:", cap.err)
 
     def test_stdin_subprocess_module(self):
-        proc = run_module("validate", "-", stdin=self._read(PASS_FIXTURE))
+        proc = run_module("validate", "--profile", "en16931", "-",
+                          stdin=self._read(PASS_FIXTURE))
         self.assertEqual(proc.returncode, EXIT_OK, proc.stderr)
 
 

@@ -1500,18 +1500,20 @@ def _batch_cli(tmp, form):
     """Drive the REAL einvoice batch CLI over ``tmp`` for one golden ``form``.
 
     ``text`` and ``json`` go through ``einvoice validate-batch`` (the human
-    per-file summary and the default machine JSON; that CLI resolves the
-    en16931 profile). ``junit`` is a directory-batch machine format only the
+    per-file summary and the default machine JSON) with ``--profile en16931``
+    pinned. ``junit`` is a directory-batch machine format only the
     ``einvoice.report`` CLI emits — over a directory it dispatches to
     ``report.build_junit_batch(build_batch_report(dir))`` — so it is driven via
-    ``python -m einvoice.report --format junit`` with ``--profile en16931``
-    pinned so all three batch-mixed goldens describe the IDENTICAL aggregate
-    (1 pass + 2 fatal-failing files). Returns (rc, stdout bytes, stderr bytes)."""
+    ``python -m einvoice.report --format junit``, with the SAME
+    ``--profile en16931`` pin, so all three batch-mixed goldens describe the
+    IDENTICAL aggregate (1 pass + 2 fatal-failing files) and none of them
+    silently re-grades itself if the CLI's default profile ever moves. Returns
+    (rc, stdout bytes, stderr bytes)."""
     if form == "junit":
         args = [sys.executable, "-m", "einvoice.report",
                 "--profile", "en16931", "--format", "junit", tmp]
     else:
-        args = [sys.executable, "-m", "einvoice", "validate-batch"]
+        args = [sys.executable, "-m", "einvoice", "validate-batch", "--profile", "en16931"]
         if form == "json":
             args.append("--json")
         args.append(tmp)

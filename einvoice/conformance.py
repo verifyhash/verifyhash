@@ -918,10 +918,17 @@ except ImportError:  # pragma: no cover - differential harness always co-located
 # Driving the real CLI                                                         #
 # --------------------------------------------------------------------------- #
 def run_cli(path):
-    """Run `einvoice.py validate <path> --json`. Return (exit_code, violation_ids,
-    raw_stdout). violation_ids is the set of rule ids the validator reported."""
+    """Run `einvoice.py validate --profile en16931 <path> --json`. Return
+    (exit_code, violation_ids, raw_stdout). violation_ids is the set of rule
+    ids the validator reported.
+
+    The profile is STATED, never inherited: this harness grades the EN 16931
+    conformance corpus, so the rule book each vector is graded under is part of
+    the question, not a property of whatever the console script happens to
+    default to. (That default is pinned by exactly one test —
+    test_cli_default_profile_unchanged in test_xrechnung.py.)"""
     proc = subprocess.run(
-        [sys.executable, CLI, "validate", path, "--json"],
+        [sys.executable, CLI, "validate", "--profile", "en16931", path, "--json"],
         capture_output=True, text=True,
     )
     ids = set()

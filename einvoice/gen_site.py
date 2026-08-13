@@ -3418,12 +3418,16 @@ def render_de():
     page. HONESTY CONTRACT: every coverage/limit statement mirrors what the
     committed conformance artifacts and the guarded English prose already
     claim (297 rules, every fireable BR-CL check implemented, no XSD
-    validation, green != legal conformance) — no claim appears here first. Every shell command is one of
+    validation, green != legal conformance) — no claim appears here first,
+    and the honest-alternatives section ("Die kostenlosen offiziellen
+    Werkzeuge") is mirrored word-for-word in voice and substance from the
+    German licensing page and the English /compare/ page. Every shell command is one of
     :data:`DE_COMMANDS`, byte-identical to the test-pinned English docs
     (test_site.py asserts this both ways); this page invents NO command.
     Same self-containment contract as every surface page: one inline <style>,
     absolute canonical from BASE_URL, hreflang alternates to/from the English
-    landing, no <script>, no external CSS/JS/CDN/font.
+    landing, exactly one <script> — the JSON-LD structured-data block, no
+    executable script — and no external CSS/JS/CDN/font.
     """
     (cmd_pip_pypi, cmd_validate_ok, cmd_validate_broken, cmd_explain_de,
      cmd_json, cmd_checkout, cmd_pip_vendor,
@@ -4091,6 +4095,25 @@ def render_de():
                "Regel hat ausgel&ouml;st&ldquo;, nicht "
                "&bdquo;rechtsverbindlich konforme XRechnung&ldquo;")
       + ".</p>")
+
+    # The honest-alternatives disclosure, MIRRORED (not invented) from the
+    # German licensing page's "Die kostenlosen offiziellen Werkzeuge" section
+    # and from the English /compare/ page: same voice, same concessions, no
+    # claim appears here first. Placed before the closing "Weiterfuehrend"
+    # block so a German reader still evaluating the tool meets it.
+    w("<h2>Die kostenlosen offiziellen Werkzeuge</h2>")
+    w("<p>Damit die Einordnung stimmt: Der "
+      '<a href="%s">KoSIT-Validator</a> ist die <strong>offizielle</strong> '
+      "Referenzimplementierung f&uuml;r die XRechnung-Pr&uuml;fung und ist "
+      'kostenlos und quelloffen; auch <a href="%s">Mustangproject</a> ist '
+      "kostenlose Open-Source-Software. Beide kosten Sie nichts, und nichts "
+      "auf dieser Seite ersetzt sie oder wird von ihnen verlangt. Welches "
+      "Werkzeug wof&uuml;r taugt &mdash; einschlie&szlig;lich der Punkte, an "
+      "denen die beiden anderen mehr k&ouml;nnen (XSD-Pr&uuml;fung, "
+      "vollst&auml;ndige Peppol-BIS-&Ouml;kosysteme, das Schreiben von "
+      "ZUGFeRD-PDFs) &mdash; steht im ehrlichen "
+      '<a href="../compare/index.html">Vergleich</a> '
+      "(englischsprachig).</p>" % (_h(_KOSIT_VALIDATOR_URL), _h(_MUSTANG_URL)))
 
     # ---- Weiterfuehrend ----------------------------------------------------
     w("<h2>Weiterf&uuml;hrend</h2>")

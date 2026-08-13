@@ -73,7 +73,7 @@ package top level and listed in `einvoice.__all__`:
 | `einvoice.validate_root(root, profile="en16931")` | function | Validate an already-parsed UBL `Invoice` element. Returns `Result`. Raises `ValueError` on an unknown profile. |
 | `einvoice.Result` | class | The validation outcome (see below). |
 | `einvoice.NotWellFormed` | exception | Raised by `validate_file` when the input is not well-formed XML. |
-| `einvoice.validate_batch(paths, profile="xrechnung")` | function | Validate a list of invoice files; returns the aggregate batch report `dict` — the same engine and shape as `einvoice validate-batch --json`. |
+| `einvoice.validate_batch(paths, profile="xrechnung")` | function | Validate a list of invoice files; returns the aggregate batch report `dict` — the same rule engine and the same schema (`einvoice-conformance-batch/v1`) as `einvoice validate-batch --json`, but **not the same default profile**. Called with no `profile=`, this function grades under `xrechnung`; the `validate-batch` CLI with no `--profile`, and `validate_file` / `validate_root` with no `profile=`, all grade under `en16931`. Same bytes, different rule set, opposite verdicts — see the section below before you wire either into CI. |
 | `einvoice.fails_at(result, level)` | function | The CLI `--fail-on` severity threshold as a pure predicate over a `Result`. Returns `bool`. Raises `ValueError` on an unknown level. |
 | `einvoice.capabilities()` | function | What this build contains, as a `dict` — the exact `einvoice info --json` payload. |
 | `einvoice.validate_bytes(data, filename=None, profile="xrechnung")` | function | Validate raw invoice **bytes** — UBL, UN/CEFACT CII (`CrossIndustryInvoice`), or a Factur-X/ZUGFeRD **PDF** container — and return the machine-readable report `dict` (keys `valid`, `fatal_count`, `warning_count`, `violations`, plus the other report fields). The public counterpart of `einvoice.report.build_report` for an in-memory buffer, and the entry point the CII test-suite conformance headline (39/39 `*_uncefact.xml` accepted) reproduces through. Adds no rule logic; parses through the same XXE-hardened guard. |
@@ -120,16 +120,66 @@ core rules plus the German CIUS layer, `BR-DE-*`).
 
 The three CLI capabilities you most often want in code — batch validation,
 the `--fail-on` severity gate, and `einvoice info` — are exported as thin
-wrappers over the exact code paths the CLI runs, so the library and the
-command line can never disagree (`test_api_embed.py` proves the equivalence
-against the live CLI on every run).
+wrappers over the exact code paths the CLI runs, so at the **same profile**
+the library and the command line can never disagree (`test_api_embed.py`
+proves that equivalence against the live CLI on every run, at an explicitly
+pinned `profile=`). The *default* profile is a different question, and for
+batch validation the two doors answer it differently — read the next section.
 
 ### `einvoice.validate_batch(paths, profile="xrechnung") -> dict`
 
 Validate every file in `paths` (an iterable of paths, in the order given —
-pass a sorted list for deterministic output) and return the same aggregate
-document `einvoice validate-batch --json` prints, schema
-`einvoice-conformance-batch/v1`. Its stable fields:
+pass a sorted list for deterministic output) and return an aggregate document
+in the same schema `einvoice validate-batch --json` prints,
+`einvoice-conformance-batch/v1`, built by the same rule engine.
+
+**Same engine and shape — different default profile.** This is the one place
+the batch API and the batch CLI disagree, and it is not guessable. With no
+`profile=` and no `--profile`, the doors do not grade alike:
+
+| door | default `profile` | rule set applied |
+|---|---|---|
+| `einvoice.validate_batch(paths)` | `xrechnung` | EN 16931 **plus the German `BR-DE-*` mandate rules** |
+| `einvoice validate-batch <dir> --json` | `en16931` | EN 16931 core only |
+| `einvoice.validate_file(path)` / `einvoice.validate_root(root)` | `en16931` | EN 16931 core only |
+
+So the same bytes come back with different findings, and can come back with
+the opposite verdict, depending on which door you walked through. Measured in
+this tree on `examples/01-missing-fields`, whose `broken.xml` is a clean
+EN 16931 invoice missing two fields XRechnung requires (`BR-DE-2` seller
+contact, `BR-DE-15` buyer reference):
+
+```console
+$ python3 -m einvoice --version
+einvoice 0.2.10
+$ python3 -m einvoice validate-batch examples/01-missing-fields --json | grep -E '"(profile|failed_file_count)"' | head -2
+  "profile": "en16931",
+  "failed_file_count": 0,
+```
+
+```console
+$ python3 -c "
+import einvoice
+b = einvoice.validate_batch(['examples/01-missing-fields/broken.xml',
+                             'examples/01-missing-fields/fixed.xml'])
+print(einvoice.capabilities()['version'], b['profile'], b['failed_file_count'],
+      [v['rule'] for v in b['files'][0]['violations']])
+"
+0.2.10 xrechnung 1 ['BR-DE-2', 'BR-DE-15', 'BR-DE-TMP-32']
+```
+
+Same two files, same build (0.2.10): the CLI board is green with zero failed
+files under `en16931`, the API call reports one failed file under
+`xrechnung`. Two consequences worth spelling out. A CI job that shells out to
+`einvoice validate-batch invoices/` with no `--profile` is **not** checking
+the German mandate, however green it looks; and porting that same job to
+`einvoice.validate_batch(paths)` silently switches the German rules on, so
+invoices that passed yesterday start failing with `BR-DE-*` ids. Pass the
+profile explicitly — `profile="xrechnung"` / `--profile=xrechnung` — on every
+batch call, and the asymmetry disappears: at a pinned profile the two doors
+agree finding for finding.
+
+Its stable fields:
 
 - **`schema`**, **`report_version`** — the batch schema id and version.
 - **`profile`** — the profile every file was validated under.

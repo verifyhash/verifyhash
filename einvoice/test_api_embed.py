@@ -192,7 +192,7 @@ class CapabilitiesMatchesInfo(unittest.TestCase):
         self.assertEqual(
             set(caps),
             {"version", "profiles", "formats", "rule_count", "coverage",
-             "attestation_sha256"})
+             "attestation_sha256", "languages"})
         self.assertEqual(caps["version"], einvoice.__version__)
         # JSON-serialisable, as documented.
         json.dumps(caps)

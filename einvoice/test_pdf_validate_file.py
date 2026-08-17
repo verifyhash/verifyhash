@@ -30,7 +30,8 @@ What is asserted:
      a missing path still raises `FileNotFoundError` (a usage error, not a
      conformance verdict).
   7. The public surface did not move: `einvoice.__all__` is still exactly the
-     nine documented names and no new exception class appeared.
+     documented names (ten since T-VHLANG.1 added the text-only `localize`)
+     and no new exception class appeared.
 
 Run: python3 test_pdf_validate_file.py
 """
@@ -359,13 +360,17 @@ class XmlPathsUnchanged(unittest.TestCase):
 
 class PublicSurfaceUnmoved(unittest.TestCase):
 
-    def test_all_is_still_exactly_nine_documented_names(self):
-        self.assertEqual(len(einvoice.__all__), 9, einvoice.__all__)
+    def test_all_is_still_exactly_the_documented_names(self):
+        # REPOINTED (not loosened) by T-VHLANG.1: `localize` was ADDED to the
+        # public surface as the in-process route to the German rule text, so
+        # the pinned list grew by exactly that one name. Nothing was removed,
+        # and the assertion is still an exact set + exact length.
+        self.assertEqual(len(einvoice.__all__), 10, einvoice.__all__)
         self.assertEqual(
             sorted(einvoice.__all__),
             sorted(["validate", "validate_file", "validate_root", "Result",
                     "NotWellFormed", "validate_batch", "fails_at",
-                    "capabilities", "validate_bytes"]))
+                    "capabilities", "validate_bytes", "localize"]))
 
     def test_no_new_public_exception_class_appeared(self):
         exported = [getattr(einvoice, name) for name in einvoice.__all__]

@@ -26,6 +26,12 @@ and WITHOUT changing which rules fire:
     ``--lang de``. A rule with no official German keeps its English sentence,
     visibly marked ``[en]`` and tagged ``lang="en"``, and the one-argument
     ``build_html(report)`` the browser validator calls stays English.
+  * ``einvoice.localize`` — the PUBLIC, in-process route to those same German
+    strings (no subprocess) — resolves through that one resolver, carries the
+    ``kosit``/``translation`` provenance and a ``message_lang`` fallback label,
+    defaults to English, raises on a language this build cannot render, and
+    moves no rule id, severity or verdict; ``capabilities()["languages"]`` is
+    the runtime feature-detect handshake for it (class ``PublicLocalize``).
 
 Run: python3 test_lang.py
 """
@@ -938,6 +944,132 @@ class TextFormatHonoursLang(unittest.TestCase):
             self.assertIn("[fatal] BR-DE-2:", out)
         self.assertEqual(de, render_report(rep, "text", lang="de"))
         self.assertEqual(en, render_report(rep, "text"))
+
+
+class PublicLocalize(unittest.TestCase):
+    """``einvoice.localize`` — the IN-PROCESS route to the German rule text.
+
+    Before T-VHLANG.1 the German strings were reachable only by shelling out to
+    ``einvoice validate --lang de``: no public callable took a language and
+    ``capabilities()`` did not even let a consumer feature-detect that German
+    existed. These tests pin the promoted public surface, and every expectation
+    is DERIVED from the committed catalog (never a typed-out German sentence),
+    so a catalog change fails here loudly instead of silently disagreeing with
+    the CLI.
+    """
+
+    def test_exported_on_the_public_surface(self):
+        import einvoice
+        self.assertIn("localize", einvoice.__all__)
+        self.assertTrue(callable(einvoice.localize))
+
+    def test_en_is_the_default_and_returns_the_input_unchanged(self):
+        import einvoice
+        english = "An Invoice shall have an Invoice number (BT-1)."
+        default = einvoice.localize("BR-02", english)
+        self.assertEqual(default["lang"], "en")
+        self.assertEqual(default["message"], english)
+        self.assertEqual(default["message_lang"], "en")
+        self.assertIsNone(default["de_source"])
+        # Explicit lang="en" is the same dict as the default.
+        self.assertEqual(einvoice.localize("BR-02", english, lang="en"),
+                         default)
+        # English strings come from the catalog's English fields.
+        self.assertEqual(default["title"], CATALOG["BR-02"]["title"])
+        self.assertEqual(default["fix_hint"], CATALOG["BR-02"]["fix"])
+
+    def test_de_returns_the_official_kosit_message_verbatim(self):
+        """All 50 rules with an official German message, not a sample."""
+        import einvoice
+        self.assertEqual(len(WITH_DE), EXPECTED_MESSAGE_DE_COUNT)
+        for rid, entry in sorted(WITH_DE.items()):
+            with self.subTest(rule=rid):
+                got = einvoice.localize(rid, "ENGLISH-SENTINEL", lang="de")
+                self.assertEqual(got["message"], entry["message_de"])
+                self.assertEqual(got["message_lang"], "de")
+                self.assertEqual(got["de_source"], "kosit")
+                self.assertEqual(got["title"], entry["title_de"])
+                self.assertEqual(got["fix_hint"], entry["fix_de"])
+
+    def test_de_falls_back_to_english_and_labels_the_fallback(self):
+        """A rule whose official Schematron is English: the MESSAGE stays
+        English and ``message_lang`` says so, while the translated title/fix
+        are labelled ``de_source == "translation"``. Passing that off as
+        German is exactly the dishonesty this field exists to prevent."""
+        import einvoice
+        entry = CATALOG["BR-02"]
+        self.assertNotIn("message_de", entry)
+        english = "An Invoice shall have an Invoice number (BT-1)."
+        got = einvoice.localize("BR-02", english, lang="de")
+        self.assertEqual(got["lang"], "de")
+        self.assertEqual(got["message"], english)
+        self.assertEqual(got["message_lang"], "en")
+        self.assertEqual(got["de_source"], "translation")
+        self.assertEqual(got["title"], entry["title_de"])
+        self.assertEqual(got["fix_hint"], entry["fix_de"])
+
+    def test_message_agrees_with_the_resolver_for_every_catalogued_rule(self):
+        """ONE resolver: the public route and the CLI's must never disagree."""
+        import einvoice
+        sentinel = "ENGLISH-SENTINEL"
+        for rid in sorted(CATALOG):
+            with self.subTest(rule=rid):
+                for lang in R.SUPPORTED_LANGS:
+                    self.assertEqual(
+                        einvoice.localize(rid, sentinel, lang=lang)["message"],
+                        R.resolve_message(rid, sentinel, lang))
+
+    def test_uncatalogued_rule_id_degrades_without_raising(self):
+        import einvoice
+        got = einvoice.localize("does-not-exist", "structural failure text",
+                                lang="de")
+        self.assertEqual(got["message"], "structural failure text")
+        self.assertEqual(got["message_lang"], "en")
+        self.assertIsNone(got["title"])
+        self.assertIsNone(got["fix_hint"])
+        self.assertIsNone(got["de_source"])
+        # ... and with no message at all it is still six keys, no exception.
+        bare = einvoice.localize("does-not-exist", lang="de")
+        self.assertIsNone(bare["message"])
+        self.assertEqual(
+            sorted(bare), ["de_source", "fix_hint", "lang", "message",
+                           "message_lang", "title"])
+
+    def test_unknown_language_raises_valueerror_naming_the_choices(self):
+        import einvoice
+        with self.assertRaises(ValueError) as ctx:
+            einvoice.localize("BR-02", "x", lang="fr")
+        message = str(ctx.exception)
+        self.assertIn("fr", message)
+        for lang in R.SUPPORTED_LANGS:
+            self.assertIn(lang, message)
+
+    def test_capabilities_reports_the_renderable_languages(self):
+        """The feature-detect handshake, derived from SUPPORTED_LANGS."""
+        import einvoice
+        caps = einvoice.capabilities()
+        self.assertEqual(caps["languages"], sorted(R.SUPPORTED_LANGS))
+        self.assertEqual(set(caps["languages"]), {"de", "en"})
+        # Anything advertised must really be renderable (no ValueError).
+        for lang in caps["languages"]:
+            einvoice.localize("BR-DE-1", "x", lang=lang)
+
+    def test_localizing_moves_no_verdict(self):
+        """Text only: rule ids, severities and .valid are byte-identical
+        before and after a full German localisation pass."""
+        import einvoice
+        result = einvoice.validate_file(HTML_DE_FIXTURE, profile="xrechnung")
+        before = [(v.rule_id, v.severity, v.message) for v in result.violations]
+        self.assertTrue(before, "fixture must produce findings to be a probe")
+        for v in result.violations:
+            einvoice.localize(v.rule_id, v.message, lang="de")
+        after = [(v.rule_id, v.severity, v.message) for v in result.violations]
+        self.assertEqual(before, after)
+        fresh = einvoice.validate_file(HTML_DE_FIXTURE, profile="xrechnung")
+        self.assertIs(fresh.valid, result.valid)
+        self.assertEqual(
+            [(v.rule_id, v.severity, v.message) for v in fresh.violations],
+            before)
 
 
 if __name__ == "__main__":

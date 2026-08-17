@@ -11,7 +11,7 @@ a visible, reviewed diff.
 
 If this test fails, that is a DELIBERATE-REGENERATION event per API.md's
 "Stability policy": rerun ``python3 gen_api_contract.py``, review the diff
-against the policy (the eight names are back-compat within a report schema
+against the policy (the ten names are back-compat within a report schema
 version), and document the change — NEVER loosen or skip this test.
 
 Fast, stdlib-only, saxonche-free, offline:  python3 test_api_contract.py
@@ -108,8 +108,9 @@ class ApiContractTest(unittest.TestCase):
             sorted(pinned - exported), [],
             "api_contract.json pins names NO LONGER in einvoice.__all__ "
             "(removing a public name is a breaking change)" + DRIFT_HOWTO)
-        # And __all__ still has exactly the nine documented names.
-        self.assertEqual(len(exported), 9,
+        # And __all__ still has exactly the ten documented names (nine until
+        # T-VHLANG.1 added ``localize``; repointed, never loosened).
+        self.assertEqual(len(exported), 10,
                          "einvoice.__all__ changed size" + DRIFT_HOWTO)
 
     # ------------------------------------------------------- live recompute

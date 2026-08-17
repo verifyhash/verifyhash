@@ -812,6 +812,20 @@ def _info_payload():
       * ``attestation_sha256`` ``content_sha256`` from the committed
                                ``attestation.json`` (a generated hash — it has
                                no in-module recompute by design).
+      * ``languages``          ``einvoice.remediation.SUPPORTED_LANGS`` — the
+                               SAME tuple this module's ``--lang`` check
+                               accepts and :func:`einvoice.localize` renders
+                               from, sorted. Read at runtime, never retyped, so
+                               a build that gains or loses a language cannot
+                               advertise the wrong set. It is the feature-detect
+                               handshake for the German text: a consumer asks
+                               ``"de" in capabilities()["languages"]`` instead
+                               of guessing. HONEST LIMIT — it says which
+                               languages this build can RENDER human text in,
+                               not that every rule has official text in each:
+                               under ``de``, 50 of 297 rules carry the official
+                               KoSIT message and the rest fall back (see
+                               ``localize()``'s ``message_lang``/``de_source``).
 
     In an installed-wheel context the source-tree artifacts above are absent,
     so ``rule_count``, the ``syntax_binding`` counts and ``attestation_sha256``
@@ -902,6 +916,7 @@ def _info_payload():
         "rule_count": rule_count,
         "coverage": coverage,
         "attestation_sha256": attestation_sha256,
+        "languages": sorted(SUPPORTED_LANGS),
     }
 
 

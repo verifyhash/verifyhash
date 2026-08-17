@@ -25,9 +25,10 @@ surface must come from the ARTIFACT, never from a literal in this file):
   2. ``einvoice.capabilities()`` — the identical payload to ``einvoice info
      --json`` — is run in a subprocess rooted at that image.
   3. The loop below iterates the payload's own ``formats`` list, ``profiles``
-     list, and the KEYS of ``coverage.syntax_binding``. Add a tenth report
-     format tomorrow and this test starts failing tomorrow, with the new format
-     named, until someone puts it on the compare page or declares it unsold.
+     list, ``languages`` list, and the KEYS of ``coverage.syntax_binding``. Add
+     a tenth report format (or a third language) tomorrow and this test starts
+     failing tomorrow, with the new value named, until someone puts it on the
+     compare page or declares it unsold.
 
 Offline, stdlib only, no network, no writes outside a temp dir, runtime seconds.
 """
@@ -90,10 +91,10 @@ class DeliberatelyUnsold:
     """A capability we ship on purpose but do NOT sell on any page.
 
     Exists so the table can be honest rather than aspirational: an internal-only
-    or purely-diagnostic capability is declared here WITH a reason instead of
-    being quietly ignored. There is no entry using it today (every capability
-    the artifact currently advertises is genuinely on a sales page); the
-    machinery is exercised by
+    or purely-default capability is declared here WITH a reason instead of being
+    quietly ignored. One real entry uses it: ``("language", "en")`` — English is
+    the DEFAULT rendering every transcript on every page already shows, so there
+    is no separate thing to sell. The machinery is additionally exercised by
     ``test_deliberately_unsold_entry_satisfies_the_checker``.
     """
 
@@ -158,6 +159,23 @@ DISCLOSURE_TABLE = {
     ("syntax", "cii"): Sold(
         "CrossIndustryInvoice", (LANDING, COMPARE, GERMAN), "text",
         "the underclaimed capability that motivated this gate — never again silent"),
+
+    # --- human-text languages (payload key: "languages") -------------------
+    # German rule text is the reason the German market picks us over an
+    # English-only validator, and all three sales pages already carry the
+    # exact `--lang de` code token a buyer types (measured: index.html x1,
+    # compare/index.html x1, de/index.html x3 <code> elements).
+    ("language", "de"): Sold(
+        "--lang de", (LANDING, COMPARE, GERMAN), "code",
+        "German findings are the German market's buying reason; all three "
+        "sales pages already show the exact flag"),
+    # English is the DEFAULT rendering, not a separate feature: every
+    # transcript on every page is already English output, so there is no
+    # distinct thing to sell — selling "we also speak English" next to those
+    # transcripts would be filler, not disclosure.
+    ("language", "en"): DeliberatelyUnsold(
+        "the default rendering — every command transcript on every page is "
+        "already English output, so there is nothing separate to sell"),
 }
 
 
@@ -254,7 +272,16 @@ def surface_from_payload(payload):
 
     Formats and profiles come from the payload's own lists; the supported
     document SYNTAXES come from the KEYS of ``coverage.syntax_binding`` (the
-    pair is read, never retyped).
+    pair is read, never retyped); the human-text LANGUAGES come from the
+    payload's ``languages`` list.
+
+    ``languages`` was added to the payload by T-VHLANG.1 and is read here for
+    the same reason every other key is: a capability the artifact advertises
+    but this surface never yields would be a feature-detect key that the
+    invariant "silence about a shipped capability is a failure" never checks —
+    exactly the hole this gate exists to close. Indexed, not ``.get()``-ed, so
+    a build that stops reporting it fails loudly instead of silently shrinking
+    the surface.
     """
     surface = []
     for value in payload["formats"]:
@@ -263,6 +290,8 @@ def surface_from_payload(payload):
         surface.append(("profile", value))
     for value in payload["coverage"]["syntax_binding"]:
         surface.append(("syntax", value))
+    for value in payload["languages"]:
+        surface.append(("language", value))
     return surface
 
 
@@ -301,6 +330,11 @@ class CapabilityDisclosure(unittest.TestCase):
         self.assertGreaterEqual(len(kinds.get("format", ())), 5, self.surface)
         self.assertGreaterEqual(len(kinds.get("profile", ())), 2, self.surface)
         self.assertEqual(len(kinds.get("syntax", ())), 2, self.surface)
+        # Both human-text languages must reach the surface — an empty or
+        # missing `languages` list would make the language rows below vacuous.
+        self.assertGreaterEqual(len(kinds.get("language", ())), 2, self.surface)
+        self.assertEqual({"de", "en"} - kinds.get("language", set()), set(),
+                         self.surface)
         # Sanity: the payload came from the wheel image, not a stub.
         self.assertTrue(self.payload.get("version"))
 

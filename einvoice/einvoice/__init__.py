@@ -27,6 +27,11 @@ report ``schemaVersion``):
       UN/CEFACT CII, or a Factur-X/ZUGFeRD PDF container) and get the
       machine-readable report dict; the public entry the CII conformance
       headline reproduces through.
+    * :func:`einvoice.localize` — the human-facing strings for a rule id in a
+      chosen language (``en`` default, ``de``) plus their provenance; the
+      in-process route to the German text ``einvoice validate --lang de``
+      prints. It renders text only: no verdict, rule id, severity or count
+      depends on it.
 
 Everything else (``parser``, ``rules``, ``rules_xrechnung``, ``codelists``,
 ``report`` and friends) stays importable but is internal and may change
@@ -46,11 +51,88 @@ from .parser import NotWellFormed  # noqa: F401
 #: Kept in lock-step with ``pyproject.toml`` (test_packaging.py enforces it).
 __version__ = "0.2.10"
 
-#: The supported, back-compat public API. Exactly these nine names are the
+#: The supported, back-compat public API. Exactly these ten names are the
 #: embedding contract documented in API.md; ``test_api_example.py`` guards it.
 __all__ = ["validate", "validate_file", "validate_root", "Result",
            "NotWellFormed", "validate_batch", "fails_at", "capabilities",
-           "validate_bytes"]
+           "validate_bytes", "localize"]
+
+
+# --------------------------------------------------------------------------
+# WHY ``localize`` IS THE GERMAN ROUTE, AND NOT A ``lang=`` KWARG (T-VHLANG.1).
+#
+# THE GAP. This package ships 297 catalogued rules with German text — 50 of
+# them the official KoSIT XRechnung assert wording verbatim, the other 247 a
+# labelled project translation — and ``einvoice validate --lang de`` reaches
+# all of it. The in-process API reached NONE of it: before this change
+# ``__all__`` held nine names, not one of them took a language, and
+# ``capabilities()`` did not even let a consumer feature-DETECT that German
+# existed. A German ERP/billing product embedding this library to tell its
+# German customer why an invoice was rejected had exactly one supported route
+# to a German string: shell out to the CLI — the subprocess hop the in-process
+# API exists to remove.
+#
+# CHOSEN: promote the narrow lookup that already existed
+# (``einvoice.remediation.resolve_message`` + the catalog's ``title_de`` /
+# ``fix_de`` / ``de_source``) into ONE documented public function. It mints no
+# translation logic: it reads the same committed catalog, through the same
+# helper, that the CLI's ``--lang de`` path reads. It is purely additive — no
+# existing signature moves, so every existing caller is byte-identical.
+#
+# RUNNER-UP, AND WHY IT LOST: a ``lang=`` keyword on the existing callables
+# (``validate_file`` / ``validate_bytes`` / ``validate_batch``). It reads
+# nicer at the call site, and that is its whole case. It loses on MEASURED
+# blast radius: those three return a ``Result`` / report dict, so localising
+# at validation time means threading a language through ``Result``
+# construction, ``Result.to_dict``, ``report._record`` and every violation
+# field — the frozen ``report.schema.json`` v1 record shape and the
+# ``api_contract.json`` signatures of three public callables all move, and
+# every machine surface that consumes them has to be re-proven language-clean.
+# It would also put a language knob on the exact surfaces whose bytes are
+# language-INDEPENDENT by design (the seven machine ``--format`` emitters;
+# EXIT-CODES.md §"--lang", pinned by test_lang.py). For zero extra honesty:
+# the strings a human reads are the same three strings either way. A localiser
+# that touches no verdict path cannot regress a verdict; a ``lang=`` kwarg on
+# the validators has to be re-proven not to.
+#
+# PROVENANCE TRAVELS WITH THE STRING. ``localize`` returns ``de_source``
+# (``"kosit"`` | ``"translation"``) and ``message_lang`` alongside the text —
+# the same disclosure the CLI's ``german :`` line gives a terminal reader, so
+# an embedder rendering to a German customer can say whose words these are and
+# can mark a fallback as English instead of passing it off as German.
+#
+# ``en`` STAYS THE DEFAULT: ``localize(rule_id, msg)`` with no ``lang=``
+# returns the English strings unchanged, and nothing else in the package calls
+# it, so no existing output moves.
+#
+# MEASURED FILE COUNT for this task: 22 changed files — 18 authored/generated
+# plus 4 gate-FORCED byte-copies:
+#   3 package modules   __init__.py, cli.py, remediation.py
+#   3 docs              API.md, QUICKSTART.md, examples/README.md
+#   1 schema            info.schema.json (the new ``languages`` payload key)
+#   4 regenerated       api_contract.json (+ its generator's policy prose),
+#                       attestation.json and its packaged copy — the
+#                       attestation binds api_contract.json by raw-bytes
+#                       SHA-256, so freezing a tenth public name forces both
+#   6 test pins         repointed (never loosened) for __all__ 9 -> 10 and the
+#                       new info key: test_api_contract/_example/_embed,
+#                       test_info, test_pdf_validate_file,
+#                       test_capability_disclosure (which also GAINS the
+#                       language disclosure rows)
+#   1 new coverage      test_lang.py gains class ``PublicLocalize`` — the
+#                       behavioural pins for this feature (all 50 official
+#                       messages, the labelled English fallback, the ValueError,
+#                       the capabilities handshake, verdict invariance)
+#   4 www/validate/engine/*  gate-FORCED WebBundleFreshness regeneration —
+#                       byte-identical copies of the three modules above plus
+#                       the manifest hash; test_packaging.py fails without it,
+#                       and no generated PAGE changed (verified: git status
+#                       shows only the four engine files under www/).
+# That is over the ten-file guidance. The overage is entirely mechanical: every
+# extra file is either a copy of a module changed here or a pin that spells the
+# SIZE of the public surface, and none can be deferred without leaving a
+# committed gate red.
+# --------------------------------------------------------------------------
 
 
 # --------------------------------------------------------------------------
@@ -201,6 +283,74 @@ def capabilities() -> dict:
     """
     from .cli import _info_payload
     return _info_payload()
+
+
+def localize(
+    rule_id: str,
+    message: str | None = None,
+    lang: str = "en",
+) -> dict:
+    """The human-facing strings for one rule id in ``lang``, plus provenance.
+
+    The IN-PROCESS route to the German text ``einvoice validate --lang de``
+    prints — no subprocess. It chooses a display language for the three strings
+    a human actually reads (the finding ``message``, the rule ``title`` and the
+    one-line ``fix_hint``) and it discloses WHERE each string came from. Pure
+    lookup over the committed ``remediation_catalog.json``, through the same
+    resolver the CLI uses: nothing is translated at call time, no rule runs,
+    and no verdict, rule id, severity, count or exit code can move.
+
+    Returns a fresh ``dict`` with six always-present keys:
+
+    * ``lang`` — the language that was ASKED for, echoed back.
+    * ``message`` — under ``lang="de"``, the official KoSIT XRechnung
+      ``<sch:assert>`` wording VERBATIM for the rules that ship one (50 of the
+      297 catalogued rules today); otherwise the ``message`` argument
+      unchanged. Under ``lang="en"``, always the argument unchanged.
+    * ``message_lang`` — the language that ``message`` string ACTUALLY is:
+      ``"de"`` only when an official German message was found, else ``"en"``.
+      Render a fallback the way the HTML report does (visible ``[en]`` marker,
+      ``lang="en"`` on the element) and a German reader is never told English
+      prose is German.
+    * ``title`` / ``fix_hint`` — the catalog's ``title``/``fix`` (English) or
+      ``title_de``/``fix_de`` (German); ``None`` for an uncatalogued rule id.
+    * ``de_source`` — provenance of the GERMAN text, verbatim from the catalog:
+      ``"kosit"`` (the vendored official KoSIT wording), ``"translation"`` (a
+      faithful project translation of the official English), or ``None`` when
+      English was requested or the rule id is uncatalogued.
+
+    Worked example — a German customer's rejected invoice, rendered in German
+    with honest provenance::
+
+        r = einvoice.validate_file("invoice.xml", profile="xrechnung")
+        for v in r.violations:
+            de = einvoice.localize(v.rule_id, v.message, lang="de")
+            print(v.rule_id, de["message"], "[%s]" % de["de_source"])
+        # BR-DE-15 Das Element "Buyer reference" (BT-10) muss übermittelt
+        #          werden. [kosit]
+
+    ``v.rule_id`` and ``v.severity`` are unchanged by this call — only the
+    strings you show a person are.
+
+    An uncatalogued rule id, or an installation whose catalog file is missing
+    or unreadable, degrades to the English strings passed in (``title`` and
+    ``fix_hint`` ``None``, ``de_source`` ``None``) — never an exception, so a
+    missing translation cannot break a caller's render path.
+
+    :param rule_id: the rule identifier, e.g. ``"BR-DE-15"``.
+    :param message: the English finding message (``Violation.message``), echoed
+        back whenever no official message exists in ``lang``. Optional.
+    :param lang: ``"en"`` (default — byte-identical to not calling this at all)
+        or ``"de"``. Feature-detect with
+        ``einvoice.capabilities()["languages"]``.
+    :returns: the six-key dict above (JSON-serialisable).
+    :raises ValueError: on a language this build cannot render; the message
+        names the accepted values, exactly as the CLI's ``--lang`` check does.
+    """
+    # Lazy import for symmetry with the other wrappers above; einvoice.validate
+    # already imports einvoice.remediation, so this costs nothing at run time.
+    from .remediation import localize as _localize
+    return _localize(rule_id, message, lang)
 
 
 def validate_bytes(

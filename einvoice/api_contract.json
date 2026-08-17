@@ -1,6 +1,6 @@
 {
   "_contract": {
-    "policy": "API.md 'Stability policy': the nine names in einvoice.__all__ are the supported embedding API, back-compat within a report schema version. If test_api_contract.py reports drift, that is a deliberate-regeneration event: rerun `python3 gen_api_contract.py`, review the diff against the policy, and document the change in API.md — never loosen the test.",
+    "policy": "API.md 'Stability policy': the ten names in einvoice.__all__ are the supported embedding API, back-compat within a report schema version. If test_api_contract.py reports drift, that is a deliberate-regeneration event: rerun `python3 gen_api_contract.py`, review the diff against the policy, and document the change in API.md — never loosen the test.",
     "version": 1
   },
   "api": {
@@ -27,6 +27,10 @@
     "fails_at": {
       "kind": "function",
       "signature": "(result: 'Result', level: 'str') -> 'bool'"
+    },
+    "localize": {
+      "kind": "function",
+      "signature": "(rule_id: 'str', message: 'str | None' = None, lang: 'str' = 'en') -> 'dict'"
     },
     "validate": {
       "kind": "module",

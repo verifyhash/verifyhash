@@ -2,12 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://verifyhash.com/schemas/einvoice-conformance-info/v1/info.schema.json",
   "title": "einvoice conformance info (v1)",
-  "description": "Machine-readable JSON Schema for the capability/introspection object emitted by `python3 -m einvoice info --json` (einvoice.cli). This is the fail-fast handshake a CI consumer reads BEFORE feeding invoices: it advertises the engine version, how many EN 16931 / XRechnung business rules are asserted, which output formats and validation profiles are available, the syntax-binding coverage counts, and the SHA-256 of the committed attestation document so a consumer can pin the exact trust artifact. The object carries no rule logic and is a pure projection of the engine's registries + attestation.json. Versioning policy: this $id is STABLE within v1 - additive, backward-compatible keys may be added without changing it; any BREAKING change to the info shape bumps the id to .../v2. NOTE: `version` is the einvoice PACKAGE version (it advances with releases, e.g. 0.1.0), so it is a free string here, NOT a const - the schema/shape version is carried by the $id path segment. Subschemas are inlined (no $ref) so the stdlib structural validator that guards this schema exercises every constraint.",
+  "description": "Machine-readable JSON Schema for the capability/introspection object emitted by `python3 -m einvoice info --json` (einvoice.cli). This is the fail-fast handshake a CI consumer reads BEFORE feeding invoices: it advertises the engine version, how many EN 16931 / XRechnung business rules are asserted, which output formats and validation profiles are available, which human-facing languages it can render text in (`languages`), the syntax-binding coverage counts, and the SHA-256 of the committed attestation document so a consumer can pin the exact trust artifact. The object carries no rule logic and is a pure projection of the engine's registries + attestation.json. Versioning policy: this $id is STABLE within v1 - additive, backward-compatible keys may be added without changing it; any BREAKING change to the info shape bumps the id to .../v2. NOTE: `version` is the einvoice PACKAGE version (it advances with releases, e.g. 0.1.0), so it is a free string here, NOT a const - the schema/shape version is carried by the $id path segment. Subschemas are inlined (no $ref) so the stdlib structural validator that guards this schema exercises every constraint.",
   "type": "object",
   "required": [
     "attestation_sha256",
     "coverage",
     "formats",
+    "languages",
     "profiles",
     "rule_count",
     "version"
@@ -80,6 +81,11 @@
     },
     "formats": {
       "description": "The report output formats the CLI can emit (e.g. json, junit, sarif, github, gitlab, azure, html, badge, text).",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "languages": {
+      "description": "The languages this build can render HUMAN-facing text in - the `--lang` values the CLI accepts and `einvoice.localize()` renders. Sorted, read at runtime from einvoice.remediation.SUPPORTED_LANGS. HONEST LIMIT: a language listed here means the build can render in it, NOT that every rule carries official text in it - under `de` the 50 rules with an official KoSIT message use it verbatim and the remaining catalogued rules fall back to English for the finding message (localize()'s `message_lang` reports which happened per rule). The machine report formats (json, sarif, junit, github, gitlab, azure, badge) are byte-identical in every language by design and are unaffected by this key.",
       "type": "array",
       "items": { "type": "string" }
     },

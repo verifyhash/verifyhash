@@ -48,8 +48,10 @@ COVERAGE_JSON = os.path.join(HERE, "export", "coverage.json")
 ATTESTATION_JSON = os.path.join(HERE, "attestation.json")
 
 #: The exact documented top-level payload keys — the shape contract.
+#: (``languages`` added by T-VHLANG.1 — the renderable human-text languages,
+#: read at runtime from einvoice.remediation.SUPPORTED_LANGS.)
 PAYLOAD_KEYS = {"version", "profiles", "formats", "rule_count", "coverage",
-                "attestation_sha256"}
+                "attestation_sha256", "languages"}
 
 
 def _run(*argv):

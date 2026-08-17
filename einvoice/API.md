@@ -63,7 +63,7 @@ element and returns the same `Result`.
 
 ## The public API
 
-Exactly nine names make up the supported surface. They are re-exported at the
+Exactly ten names make up the supported surface. They are re-exported at the
 package top level and listed in `einvoice.__all__`:
 
 | Name | Kind | What it is |
@@ -76,6 +76,7 @@ package top level and listed in `einvoice.__all__`:
 | `einvoice.validate_batch(paths, profile="xrechnung")` | function | Validate a list of invoice files; returns the aggregate batch report `dict` — the same rule engine and the same schema (`einvoice-conformance-batch/v1`) as `einvoice validate-batch --json`, but **not the same default profile**. Called with no `profile=`, this function grades under `xrechnung`; the `validate-batch` CLI with no `--profile`, and `validate_file` / `validate_root` with no `profile=`, all grade under `en16931`. Same bytes, different rule set, opposite verdicts — see the section below before you wire either into CI. |
 | `einvoice.fails_at(result, level)` | function | The CLI `--fail-on` severity threshold as a pure predicate over a `Result`. Returns `bool`. Raises `ValueError` on an unknown level. |
 | `einvoice.capabilities()` | function | What this build contains, as a `dict` — the exact `einvoice info --json` payload. |
+| `einvoice.localize(rule_id, message=None, lang="en")` | function | The human-facing strings for one rule id in `lang` (`"en"` default, `"de"`), as a `dict`, plus their provenance — the in-process route to the German text `einvoice validate --lang de` prints, with no subprocess. Returns `lang`, `message`, `message_lang`, `title`, `fix_hint`, `de_source`. Text only: it runs no rule and moves no verdict, rule id, severity, count or exit code. Raises `ValueError` on a language this build cannot render. |
 | `einvoice.validate_bytes(data, filename=None, profile="xrechnung")` | function | Validate raw invoice **bytes** — UBL, UN/CEFACT CII (`CrossIndustryInvoice`), or a Factur-X/ZUGFeRD **PDF** container — and return the machine-readable report `dict` (keys `valid`, `fatal_count`, `warning_count`, `violations`, plus the other report fields). The public counterpart of `einvoice.report.build_report` for an in-memory buffer, and the entry point the CII test-suite conformance headline (39/39 `*_uncefact.xml` accepted) reproduces through. Adds no rule logic; parses through the same XXE-hardened guard. |
 
 `profile` is `"en16931"` (the EN 16931 core rules only) or `"xrechnung"` (the
@@ -125,6 +126,8 @@ the library and the command line can never disagree (`test_api_embed.py`
 proves that equivalence against the live CLI on every run, at an explicitly
 pinned `profile=`). The *default* profile is a different question, and for
 batch validation the two doors answer it differently — read the next section.
+A fourth wrapper on the same principle, `localize()`, exposes the CLI's
+`--lang de` German rule text in-process; it closes this section.
 
 ### `einvoice.validate_batch(paths, profile="xrechnung") -> dict`
 
@@ -234,8 +237,8 @@ if einvoice.fails_at(result, "warning"):   # stricter than result.valid:
 
 What this build contains, as a plain JSON-serialisable dict — exactly the
 payload `einvoice info --json` prints, from the same runtime sources: the keys
-are `version`, `profiles`, `formats`, `rule_count`, `coverage`, and
-`attestation_sha256`. Useful for feature-gating an integration ("does this
+are `version`, `profiles`, `formats`, `languages`, `rule_count`, `coverage`,
+and `attestation_sha256`. Useful for feature-gating an integration ("does this
 build know the `sarif` format?") without shelling out. Honest limit: the
 artifact-sourced fields (`rule_count`, parts of `coverage`,
 `attestation_sha256`) are read from the repo's committed artifacts and degrade
@@ -247,7 +250,77 @@ caps = einvoice.capabilities()
 print(caps["version"], caps["profiles"])   # e.g. 0.2.0 ['en16931', 'xrechnung']
 if "sarif" in caps["formats"]:
     ...  # safe to request --format sarif from this build
+if "de" in caps["languages"]:
+    ...  # safe to ask localize() / --lang for German text
 ```
+
+`languages` is the feature-detect handshake for human-facing text: it lists the
+language codes this build can render (`['de', 'en']` today), read at runtime
+from the same `SUPPORTED_LANGS` tuple the CLI's `--lang` check accepts, so it
+cannot drift from what `localize()` will actually do. Honest limit: a language
+listed here means the build renders **in** it, not that every rule carries
+official text in it — see `localize()` below for what falls back and how to
+tell.
+
+### `einvoice.localize(rule_id, message=None, lang="en") -> dict`
+
+Show a German customer why their invoice was rejected — in German, in your own
+process. This is the same rule text `einvoice validate --lang de` prints,
+reachable without spawning a CLI: it selects the display language for the three
+strings a human actually reads (the finding `message`, the rule `title`, the
+one-line `fix_hint`) and tells you where each string came from.
+
+```python
+result = einvoice.validate_file("broken.xml", profile="xrechnung")
+for v in result.violations:
+    de = einvoice.localize(v.rule_id, v.message, lang="de")
+    print(v.rule_id, "|", de["de_source"], "|", de["message"])
+```
+
+Measured on `einvoice/examples/01-missing-fields/broken.xml` (three findings):
+
+```text
+BR-DE-2 | kosit | Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+BR-DE-15 | kosit | Das Element "Buyer reference" (BT-10) muss übermittelt werden.
+BR-DE-TMP-32 | kosit | Eine Rechnung sollte zur Angabe des Liefer-/Leistungsdatums …
+```
+
+The returned `dict` always has these six keys:
+
+| Key | What it is |
+| --- | --- |
+| `lang` | the language you asked for, echoed back |
+| `message` | under `lang="de"`, the official KoSIT XRechnung `<sch:assert>` wording **verbatim** where the rule ships one; otherwise the `message` you passed in, unchanged |
+| `message_lang` | the language `message` **actually** is — `"de"` only when official German text was found, else `"en"` |
+| `title` | the rule's plain-language title (`title_de` under `de`), or `None` for an uncatalogued rule id |
+| `fix_hint` | the one-line repair instruction (`fix_de` under `de`), or `None` |
+| `de_source` | provenance of the German text: `"kosit"` (the regulator's own wording, vendored), `"translation"` (our faithful translation of the official English), or `None` when you asked for English or the rule id is uncatalogued |
+
+**Honest limits — read these before you render.**
+
+- German coverage is uneven, and the two provenance fields exist so you can say
+  so. Of the 297 catalogued rules, **all 297** carry a German `title` and
+  `fix_hint`, but only the **50** rules whose official Schematron is itself
+  German — the `BR-DE-*` family plus three `BR-TMP-*` — carry an official
+  German *message* (`de_source == "kosit"`).
+  For the other 247 the `title`/`fix_hint` are our translation
+  (`de_source == "translation"`) and the `message` **falls back to English** —
+  `message_lang` reports `"en"` when that happens. Example:
+  `localize("BR-02", "An Invoice shall have an Invoice number (BT-1).",
+  lang="de")` returns the English message with `message_lang="en"` beside a
+  German `title` with `de_source="translation"`. Render a fallback the way the
+  HTML report does — a visible `[en]` marker and `lang="en"` on the element —
+  so a German reader is never told English prose is German.
+- It is **text only**. No rule runs, no verdict, rule id, severity, count or
+  exit code depends on it, and `lang="en"` (the default) returns exactly the
+  strings you passed in. The machine `--format` surfaces (`json`, `sarif`,
+  `junit`, `github`, `gitlab`, `azure`, `badge`) are deliberately
+  language-independent and are not affected by this call.
+- An uncatalogued rule id, or an install whose `remediation_catalog.json` is
+  missing, degrades to the English strings you passed in with `title` /
+  `fix_hint` / `de_source` `None`. It never raises for missing data — the only
+  `ValueError` is a language this build cannot render, which
+  `einvoice.capabilities()["languages"]` lets you check first.
 
 ## Embed einvoice in your test suite
 
@@ -294,9 +367,9 @@ means "no *implemented* rule fired", not "legally conformant" — see
 
 ## Stability policy
 
-- **Public names.** The nine names above (`validate`, `validate_file`,
+- **Public names.** The ten names above (`validate`, `validate_file`,
   `validate_root`, `Result`, `NotWellFormed`, `validate_batch`, `fails_at`,
-  `capabilities`, `validate_bytes`) are the supported API. They will
+  `capabilities`, `validate_bytes`, `localize`) are the supported API. They will
   not be renamed or removed, and their documented return shape will not change
   in a backward-incompatible way, within a given report schema version.
 - **Everything else is internal.** The other importable submodules — `parser`,
@@ -311,7 +384,7 @@ means "no *implemented* rule fired", not "legally conformant" — see
   version (currently `v1`) changes are additive and backward-compatible — new
   optional fields may appear, existing keys keep their meaning. A breaking
   change to the report shape bumps the schema id (`.../v1/...` → `.../v2/...`).
-  The nine public names above are back-compat **within a report `schema`
+  The ten public names above are back-compat **within a report `schema`
   version** (`validate_batch`'s aggregate dict is versioned by its own
   `einvoice-conformance-batch/v1` schema id, with the same additive-only
   rule).

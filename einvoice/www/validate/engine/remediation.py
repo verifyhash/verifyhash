@@ -226,3 +226,49 @@ def resolve_message(rule_id, english_message, lang="en", catalog=None, path=None
     this only chooses the display string.
     """
     return official_message(rule_id, lang, catalog=catalog, path=path) or english_message
+
+
+def localize(rule_id, message=None, lang="en", catalog=None):
+    """Implementation of the public :func:`einvoice.localize` — see API.md.
+
+    Returns the six-key dict documented there (``lang``, ``message``,
+    ``message_lang``, ``title``, ``fix_hint``, ``de_source``) by pure lookup
+    over the committed catalog: :func:`official_message` for the finding text
+    and the entry's own ``title_de`` / ``fix_de`` / ``de_source`` for the rest.
+    It authors no wording and runs no rule, so it cannot move a verdict, a rule
+    id, a severity or an exit code — the SAME data and the SAME resolver the
+    CLI's ``--lang de`` path already uses.
+
+    ``catalog`` is the batch escape hatch (a caller localising a whole result
+    may pass a preloaded ``rule_id -> entry`` mapping); the public wrapper does
+    not expose it because :func:`cached_catalog` already parses the JSON at
+    most once per process.
+    """
+    if lang not in SUPPORTED_LANGS:
+        # Same wording and same accepted set as the CLI's `--lang` check, so a
+        # typo is refused identically in-process and on the command line.
+        raise ValueError("unknown lang %r (choose from %s)"
+                         % (lang, ", ".join(SUPPORTED_LANGS)))
+    if catalog is None:
+        catalog = cached_catalog()
+    entry = catalog.get(rule_id) or {}
+    official = official_message(rule_id, lang, catalog=catalog)
+    if lang == "de":
+        # `or` on purpose: a shipped German string wins, an absent or empty one
+        # falls back to the English the catalog already carries — exactly the
+        # precedence report.build_html uses for the German document.
+        title = entry.get("title_de") or entry.get("title")
+        fix_hint = entry.get("fix_de") or entry.get("fix")
+        de_source = entry.get("de_source")
+    else:
+        title = entry.get("title")
+        fix_hint = entry.get("fix")
+        de_source = None
+    return {
+        "lang": lang,
+        "message": official or message,
+        "message_lang": "de" if official else "en",
+        "title": title,
+        "fix_hint": fix_hint,
+        "de_source": de_source,
+    }

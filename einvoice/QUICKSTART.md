@@ -47,18 +47,21 @@ Check that the install can speak for itself before you point it at anything:
 einvoice info
 ```
 
-It prints ten stable `key: value` lines and exits `0` without validating
-anything. Three of them:
+It prints eleven stable `key: value` lines and exits `0` without validating
+anything. Four of them:
 
 ```text
 formats: azure, badge, github, gitlab, html, json, junit, sarif, text
+languages: de, en
 profiles: en16931, xrechnung
 rule_count: 297
 ```
 
 The other seven are the attestation content hash, the syntax-binding coverage
-counts, and the version. §6 explains what those numbers are and how to gate a
-CI job on them.
+counts, and the version. `languages` lists the human-facing text languages this
+build can render — the `--lang` values it accepts, and the ones
+`einvoice.localize()` will return text in from your own code (see `API.md`).
+§6 explains what those numbers are and how to gate a CI job on them.
 
 ## 2. An invoice to validate
 
@@ -669,7 +672,8 @@ python3 -m einvoice info
 ```
 
 prints stable `key: value` lines (exit `0`, read-only — nothing is validated):
-the package `version`, the two `profiles`, the report `formats`, the
+the package `version`, the two `profiles`, the report `formats`, the human-text
+`languages` (`de, en` — the `--lang` values this build accepts), the
 implemented business-rule count (`rule_count`) and the syntax-binding coverage
 headline, plus the `attestation_sha256` content hash from the packaged
 `attestation.json`. `einvoice info` and `python3 -m einvoice info` are the same
@@ -700,9 +704,10 @@ python3 -m einvoice info --json | python3 -c "import json,sys; d=json.load(sys.s
 Exit `0` when both capabilities are present. A failed `assert` — or a broken
 `info` invocation feeding the pipe — exits non-zero, so any CI runner fails
 the step. The checkable ids are exactly the strings `info --json` prints under
-`profiles` and `formats` (this build: `en16931`/`xrechnung`, and the nine
-formats including `sarif` and `junit`); requiring an id the build does not
-claim — say a `peppol` profile — fails the same way, which is the point.
+`profiles`, `formats` and `languages` (this build: `en16931`/`xrechnung`, the
+nine formats including `sarif` and `junit`, and `de`/`en`); requiring an id the
+build does not claim — say a `peppol` profile — fails the same way, which is
+the point.
 `test_ci_capability_recipe.py` extracts this exact command from this file and
 runs it, present and absent case both, so the recipe cannot drift from the
 build.

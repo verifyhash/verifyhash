@@ -476,12 +476,13 @@ fails the build if the block above stops matching.
 ### 3. Where the real contract is written down
 
 This section is a teaser, not the reference. [`../API.md`](../API.md) is the
-contract: the nine public names, the `Result` and violation shapes,
+contract: the ten public names, the `Result` and violation shapes,
 `validate_bytes` and file-like objects for invoices you never write to disk,
 `validate_batch` for a directory, `fails_at` for severity gating,
-`capabilities()` for build introspection, a recipe for embedding the checker in
-your own test suite, and the stability policy that says when those names may
-change. Read it before you depend on any of them.
+`capabilities()` for build introspection, `localize()` for showing a German
+customer the official German rule text in your own process, a recipe for
+embedding the checker in your own test suite, and the stability policy that
+says when those names may change. Read it before you depend on any of them.
 
 ## Regenerating and checking the reports
 

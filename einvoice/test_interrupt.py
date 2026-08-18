@@ -106,6 +106,18 @@ MIN_CHILD_CPU_SECONDS = 0.4
 #: Hard per-wait timeout — a hung child FAILS the test instead of wedging it.
 WAIT_TIMEOUT = 120
 
+#: Repeated SIGTERM trials for the batch leg. A single green run is NOT
+#: evidence here: the defect this pins (a defensive ``except Exception`` on
+#: report.py's per-file hot path swallowing the shutdown request) was
+#: INTERMITTENT — measured 2/10 on this tree, 2/5 and 2/6 in earlier reviews,
+#: 1/6 against the published wheel — because it only bit when the signal
+#: landed inside that one window. One trial would pass ~75% of the time with
+#: the defect fully present. 15 independent trials drive the miss probability
+#: of a 20%-rate regression to 0.8**15 ≈ 3.5%, and each trial costs ~0.6s
+#: wall, so the leg stays in the DEFAULT suite rather than hiding behind an
+#: env var.
+SIGTERM_TRIALS = 15
+
 _CLOCK_TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
@@ -217,6 +229,46 @@ class BatchInterrupt(_InterruptContract):
         rc, err, before = self._interrupt_batch(signal.SIGTERM)
         self._assert_clean_abort(signal.SIGTERM, rc, err, before,
                                  "batch SIGTERM")
+
+    def test_sigterm_batch_exits_143_on_every_repeated_trial(self):
+        """SIGTERM at ``validate-batch`` is honoured EVERY time, not usually.
+
+        Regression pin for the swallowed-shutdown defect: ``_Terminated``
+        subclassed ``Exception``, so the defensive ``except Exception`` around
+        the per-file model build in ``report.declared_customization_id`` ate
+        the signal whenever it landed in that window. The run then validated
+        every remaining file and exited 0 — the CI SUCCESS code — on a
+        cancelled build, with EMPTY stderr and a complete report.
+
+        Because the miss was probabilistic (~20-40%), the single-trial leg
+        above passed most of the time and could not hold the contract. This
+        one runs :data:`SIGTERM_TRIALS` independent trials and requires 143
+        from ALL of them, then reports the observed rate on failure so a
+        partial regression is legible instead of looking like a flake.
+        """
+        self.assertGreaterEqual(
+            SIGTERM_TRIALS, 15,
+            "SIGTERM_TRIALS must stay >= 15: fewer trials cannot distinguish "
+            "a 20%-rate swallow from a clean run")
+        codes = []
+        failures = []
+        for trial in range(SIGTERM_TRIALS):
+            rc, err, before = self._interrupt_batch(signal.SIGTERM)
+            codes.append(rc)
+            if rc != EXIT_TERM:
+                failures.append((trial, rc, err[:200]))
+            else:
+                # Same quiet-abort contract as the single-trial leg: no
+                # traceback, no stray stdin temp file.
+                self._assert_clean_abort(
+                    signal.SIGTERM, rc, err, before,
+                    "batch SIGTERM trial %d/%d" % (trial + 1, SIGTERM_TRIALS))
+        self.assertEqual(
+            failures, [],
+            "batch SIGTERM ignored on %d/%d trials (documented exit %d "
+            "required every time; rc=0 means the cancelled run reported "
+            "SUCCESS to CI). All return codes: %r. Misses: %r"
+            % (len(failures), SIGTERM_TRIALS, EXIT_TERM, codes, failures))
 
 
 class StdinInterrupt(_InterruptContract):

@@ -2552,12 +2552,24 @@ def _main(argv=None):
                 pass
 
 
-class _Terminated(Exception):
-    """SIGTERM, converted to a regular exception by the handler :func:`main`
-    installs. Raising (instead of dying at the default disposition) lets every
+class _Terminated(BaseException):
+    """SIGTERM, converted to an exception by the handler :func:`main` installs.
+    Raising (instead of dying at the default disposition) lets every
     ``try/finally`` on the stack run — most importantly the ``validate -``
     stdin temp-file unlink in :func:`_main` — before :func:`main` catches it
-    and returns the quiet, documented ``EXIT_TERM`` (143)."""
+    and returns the quiet, documented ``EXIT_TERM`` (143).
+
+    It deliberately subclasses ``BaseException``, NOT ``Exception``, for the
+    same reason CPython gives ``KeyboardInterrupt`` and ``SystemExit`` that
+    base: a shutdown request is not a failure some layer may handle, so no
+    defensive ``except Exception`` is allowed to swallow it. When it did
+    subclass ``Exception``, the signal landing inside the broad handler in
+    ``report.declared_customization_id`` (which wraps the per-file model build
+    — the most expensive operation on the batch hot path) was eaten silently:
+    ``validate-batch`` ignored the SIGTERM about 20-40% of the time, finished
+    the whole corpus and exited 0, the CI SUCCESS code, on a cancelled run.
+    :func:`main` catches this class and ``KeyboardInterrupt`` by name, so both
+    documented codes (143 and 130) are unaffected by the wider base."""
 
 
 def _raise_terminated(signum, frame):

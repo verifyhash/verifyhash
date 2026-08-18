@@ -25,7 +25,7 @@
     "__init__.py": "6c745af6f7a1cfcc705430a814c862af826598171d971137e49f7497810c52de",
     "_xmlsec.py": "35afa2a1c5e26cb228ab5c6061216e2d05e99da943a028dc997dcd67c882ff6a",
     "cii_locations.py": "74ef03475736281745cd2d799e496a4cffa2ad10ac082067b9d48ff10bd1c381",
-    "cli.py": "4f61a78b39bab43acdf909b48460c7e5c69ffdc17cd7f592d92ab8b1da5c169e",
+    "cli.py": "628b84aae482b4ed9cd32e1701fe153518c2b5a5d552fef7c10df1171b3f8c2b",
     "codelists.py": "5ff19ec7a24be7c65734d7312a9f7e1b4739ce4645fb71a2dae027e03d8a6ad7",
     "config.py": "ff226fe43e584d3c06cbe5b2bcd1745d8a71432ce9091a6665d8bdad1ae44634",
     "coverage.py": "79bedf027329de4d4dfb75d94bd92a95e19807c08bcd507d0cc6a65ef737fd67",

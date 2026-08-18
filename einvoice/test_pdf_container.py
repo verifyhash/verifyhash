@@ -33,6 +33,8 @@ Run: python3 test_pdf_container.py
 import importlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -721,6 +723,218 @@ class TestValidateSubcommandTakesContainers(unittest.TestCase):
         self.assertIn("einvoice validate <invoice.pdf>", err)
         self.assertNotIn("einvoice.report <invoice.pdf>", err)
         self.assertNotIn("Traceback", err)
+
+
+QUICKSTART_MD = os.path.join(HERE, "QUICKSTART.md")
+
+#: The one format that names no rule id on ANY surface — it renders a
+#: shields.io endpoint object ({"label", "message": "3 issues", ...}), i.e. a
+#: COUNT. QUICKSTART's FX-CONTAINER bullet says exactly that and therefore
+#: leaves it out of its per-format table. The test below does not take that on
+#: trust: it re-measures badge on both surfaces and fails if it ever starts
+#: naming rule ids, because at that moment the bullet's parenthetical is wrong.
+COUNT_ONLY_FORMAT = "badge"
+
+FX_ID_RE = re.compile(r"FX-CONTAINER-[A-Z0-9]+")
+
+
+class TestQuickstartContainerFormatTableIsTrue(unittest.TestCase):
+    """T-VHFXDOC.1 — keep QUICKSTART's per-format wrapper-findings claim honest.
+
+    The `FX-CONTAINER-*` bullet in QUICKSTART.md used to say the wrapper checks
+    were reported "by `einvoice validate --format <fmt>`" and not by "single-file
+    `validate`'s default text or `--json` output". That was TRUE when written and
+    was later made false by a change nobody re-read: `--format json` is a
+    byte-identical alias for `--json` and `--format text` IS the default summary,
+    so two of the nine advertised formats carry nothing while the other six
+    (badge aside) do. A CI author who picked the obvious machine format got a
+    report silently missing a finding they could have gated on.
+
+    So this test DERIVES the truth instead of restating it. It reads the
+    advertised format list out of the tool, measures which of those formats
+    actually name an `FX-CONTAINER-*` id for the mismatch fixture, parses the
+    table out of the QUICKSTART bullet, and asserts the two agree exactly. The
+    list is never written down twice: if a future change makes `--format json`
+    carry the findings, this goes red on the DOCUMENT, not on the code.
+
+    Costs ~1 s: nine short subprocess runs over one 3 KB fixture, offline.
+    """
+
+    PROFILE = "xrechnung"
+    FIXTURE = XMP_MISMATCH_PDF
+
+    # ---- measurement -----------------------------------------------------
+    def _run(self, module, *args):
+        proc = subprocess.run([sys.executable, "-m", module, *args],
+                              cwd=HERE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE)
+        self.assertNotIn(b"Traceback", proc.stderr, (module, args))
+        return proc.stdout.decode("utf-8")
+
+    def _advertised_formats(self):
+        doc = json.loads(self._run("einvoice", "info", "--json"))
+        fmts = doc["formats"]
+        self.assertTrue(fmts, "einvoice info must advertise formats")
+        return sorted(fmts)
+
+    def _validate_fx_ids(self, fmt):
+        out = self._run("einvoice", "validate", "--profile", self.PROFILE,
+                        "--format", fmt, self.FIXTURE)
+        return set(FX_ID_RE.findall(out))
+
+    def _report_fx_ids(self, fmt):
+        out = self._run("einvoice.report", "--profile", self.PROFILE,
+                        "--format", fmt, self.FIXTURE)
+        return set(FX_ID_RE.findall(out))
+
+    # ---- the document ----------------------------------------------------
+    @staticmethod
+    def _bullet():
+        """The FX-CONTAINER bullet, located by TEXT (never by line number)."""
+        with open(QUICKSTART_MD, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        starts = [i for i, l in enumerate(lines)
+                  if l.startswith("- The `FX-CONTAINER-*`")]
+        if len(starts) != 1:
+            raise AssertionError(
+                "expected exactly one `- The `FX-CONTAINER-*`` bullet in "
+                "QUICKSTART.md, found %d" % len(starts))
+        out = [lines[starts[0]]]
+        for line in lines[starts[0] + 1:]:
+            if line.strip() and not line.startswith("  "):
+                break          # de-dented: the list item has ended
+            out.append(line)
+        return "\n".join(out)
+
+    @classmethod
+    def _doc_table(cls, bullet):
+        """{format -> set of FX ids the doc claims that format names}."""
+        fences = re.findall(r"```text\n(.*?)```", bullet, re.DOTALL)
+        if len(fences) != 1:
+            raise AssertionError(
+                "the FX-CONTAINER bullet must carry exactly one ```text table, "
+                "found %d" % len(fences))
+        table = {}
+        for raw in fences[0].splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            fmt = line.split()[0]
+            if fmt in table:
+                raise AssertionError("duplicate row for %r in the table" % fmt)
+            table[fmt] = set(FX_ID_RE.findall(line))
+        return table
+
+    # ---- the assertions --------------------------------------------------
+    def test_quickstart_container_format_table_matches_a_live_measurement(self):
+        formats = self._advertised_formats()
+        measured = {f: self._validate_fx_ids(f) for f in formats}
+        carrying = {f for f, ids in measured.items() if ids}
+        silent = {f for f, ids in measured.items() if not ids}
+        self.assertTrue(carrying, "no --format carries the wrapper findings at "
+                                  "all — the whole bullet would be wrong")
+
+        # `badge` is excused by the bullet ONLY because it names no rule id on
+        # either surface. Re-derive that; never assume it.
+        self.assertEqual(
+            self._validate_fx_ids(COUNT_ONLY_FORMAT), set(),
+            "--format badge now names rule ids on `validate`; QUICKSTART's "
+            "'names no rule id on any surface' parenthetical is now false")
+        self.assertEqual(
+            self._report_fx_ids(COUNT_ONLY_FORMAT), set(),
+            "--format badge now names rule ids on `einvoice.report`; "
+            "QUICKSTART's parenthetical is now false")
+
+        bullet = self._bullet()
+        table = self._doc_table(bullet)
+
+        # (1) the table must cover every advertised format except the excused
+        #     count-only one — no silent omissions, no invented names.
+        self.assertEqual(
+            set(table), set(formats) - {COUNT_ONLY_FORMAT},
+            "QUICKSTART's table rows and `einvoice info --json` formats "
+            "disagree: doc-only=%s tool-only=%s"
+            % (sorted(set(table) - set(formats)),
+               sorted(set(formats) - {COUNT_ONLY_FORMAT} - set(table))))
+
+        # (2) the set the doc says carries the findings must BE the measured
+        #     set, and nothing else.
+        doc_carrying = {f for f, ids in table.items() if ids}
+        self.assertEqual(
+            doc_carrying, carrying - {COUNT_ONLY_FORMAT},
+            "QUICKSTART names the wrong `einvoice validate --format` set as "
+            "carrying FX-CONTAINER findings.\n  doc says carry : %s\n  "
+            "measured carry: %s\nFix the DOCUMENT (the console --format json "
+            "shape is pinned by test_report_formats.py)."
+            % (sorted(doc_carrying), sorted(carrying - {COUNT_ONLY_FORMAT})))
+        doc_silent = {f for f, ids in table.items() if not ids}
+        self.assertEqual(
+            doc_silent, silent - {COUNT_ONLY_FORMAT},
+            "QUICKSTART names the wrong set as NOT carrying them.\n  doc: %s\n"
+            "  measured: %s"
+            % (sorted(doc_silent), sorted(silent - {COUNT_ONLY_FORMAT})))
+
+        # (3) every id the doc prints in a row must actually be fired there.
+        for fmt, ids in table.items():
+            self.assertEqual(ids, ids & measured[fmt],
+                             "QUICKSTART's %r row names %s, measured %s"
+                             % (fmt, sorted(ids), sorted(measured[fmt])))
+
+        # (4) the prose must still name the droppers explicitly, and must still
+        #     send a CI author to a format that really works.
+        for fmt in sorted(doc_silent):
+            self.assertIn("`--format %s`" % fmt, bullet,
+                          "the bullet must name --format %s as a surface that "
+                          "drops the wrapper findings" % fmt)
+        recommended = re.search(r"take `--format (\w+)`", bullet)
+        self.assertIsNotNone(
+            recommended, "the bullet must point a CI author at a concrete "
+                         "`--format <fmt>` that reports wrapper conformance")
+        self.assertIn(recommended.group(1), doc_carrying,
+                      "the bullet recommends --format %s, which does not carry "
+                      "the wrapper findings" % recommended.group(1))
+
+    def test_quickstart_report_and_batch_credit_still_holds(self):
+        """The half of the bullet that was TRUE must stay true: the report
+        surface and `validate-batch` carry the wrapper findings where
+        single-file `validate` does not."""
+        bullet = self._bullet()
+        table = self._doc_table(bullet)
+
+        # `einvoice.report` on all eight tabled formats — including the json and
+        # text where single-file validate is silent.
+        for fmt in sorted(table):
+            self.assertTrue(
+                self._report_fx_ids(fmt),
+                "`python3 -m einvoice.report --format %s` no longer names an "
+                "FX-CONTAINER id; QUICKSTART claims all eight do" % fmt)
+        self.assertIn("einvoice.report", bullet)
+
+        # `validate-batch` on the three formats it accepts.
+        self.assertIn("validate-batch", bullet)
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(self.FIXTURE, td)
+            for fmt in ("json", "junit", "text"):
+                out = self._run("einvoice", "validate-batch", "--profile",
+                                self.PROFILE, "--format", fmt, td)
+                self.assertTrue(
+                    FX_ID_RE.findall(out),
+                    "`validate-batch --format %s` no longer names an "
+                    "FX-CONTAINER id; QUICKSTART claims all three do" % fmt)
+
+    def test_quickstart_exit_code_caveat_is_true(self):
+        """The bullet warns that FX-CONTAINER findings are warnings, so the
+        fixture still exits 0 under the default profile — gate on the rule id,
+        not the exit code. Verify that, so the caveat cannot rot either."""
+        proc = subprocess.run(
+            [sys.executable, "-m", "einvoice", "validate", self.FIXTURE],
+            cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(
+            proc.returncode, 0,
+            "QUICKSTART says this fixture still exits 0 under the default "
+            "en16931 profile; got %d\n%s"
+            % (proc.returncode, proc.stderr.decode("utf-8")))
+        self.assertIn("still exits `0`", self._bullet())
 
 
 if __name__ == "__main__":

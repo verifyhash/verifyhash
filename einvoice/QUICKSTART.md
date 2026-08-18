@@ -517,11 +517,44 @@ Honest limits worth knowing before you wire this into CI:
 - Only the **first** embedded invoice file specification is read.
 - The `FX-CONTAINER-*` container-declaration checks (`/AFRelationship`, `/AF`,
   the XMP Factur-X profile and its agreement with the CII `CustomizationID`,
-  PDF/A-3 identification) audit the *wrapper* rather than the invoice. They are
-  reported by `python3 -m einvoice.report <invoice.pdf>`, by `validate-batch`,
-  and by `einvoice validate --format <fmt> <invoice.pdf>` — but not in single-file
-  `validate`'s default text or `--json` output, which reports the invoice
-  verdict. If you care about wrapper conformance, use the report surface.
+  PDF/A-3 identification) audit the *wrapper* rather than the invoice, and
+  single-file `einvoice validate` renders them on only **some** of its output
+  formats. Measured on the fixture in this repo whose XMP `ConformanceLevel`
+  says `BASIC` while its embedded CII `CustomizationID` says EN 16931 — the
+  mismatch that fires `FX-CONTAINER-PROFILE`, literally *"the PDF misdeclares
+  its EN 16931 profile"* — running `einvoice validate --profile xrechnung
+  --format <fmt> corpus/pdf/facturx-xmp-mismatch.pdf` over eight of the nine
+  `--format` names (the ninth, `badge`, is a shields.io count and names no rule
+  id on any surface), the container finding appears here and only here:
+
+  ```text
+  json    (exact alias for --json)    -
+  text    (the default summary)       -
+  junit                               FX-CONTAINER-PROFILE
+  sarif                               FX-CONTAINER-PROFILE
+  gitlab                              FX-CONTAINER-PROFILE
+  github                              FX-CONTAINER-PROFILE
+  azure                               FX-CONTAINER-PROFILE
+  html                                FX-CONTAINER-PROFILE
+  ```
+
+  So `--format json` (the byte-identical alias for `--json`, see §5) and
+  `--format text` (the default human summary) are exactly the single-file
+  surfaces that drop the wrapper finding and report the invoice verdict alone —
+  the two a CI author is most likely to reach for, while the neighbouring
+  `--format sarif` would have shown it. If you care about wrapper conformance,
+  take `--format sarif` (or `junit`, `gitlab`, `github`, `azure`, `html`), or use
+  the report surface: `python3 -m einvoice.report <invoice.pdf>` carries these
+  findings on all eight formats above, and `validate-batch` carries them on all
+  three it accepts (`json`, `junit`, `text`) — including the `json` and `text`
+  where single-file `validate` drops them.
+  One limit that holds on all of them: `FX-CONTAINER-*`
+  findings are warnings, so `einvoice validate
+  corpus/pdf/facturx-xmp-mismatch.pdf` still exits `0` under the default
+  `en16931` profile. Gate a build on the reported rule id, not on the exit code.
+  `test_pdf_container.py` re-derives this exact table from the installed
+  formats on every run, so the day one of these rows changes it goes red here
+  rather than leaving this page quietly wrong.
 
 `python3 -m einvoice.report <invoice.pdf>` still works exactly as before, and
 `--pretty` and `--recurse` still live only there. `--baseline` no longer does:

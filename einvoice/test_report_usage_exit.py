@@ -60,6 +60,7 @@ Run: python3 test_report_usage_exit.py
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -253,6 +254,121 @@ class ConsoleOnlyFlagsAreRefusedAsUsageNotAsAVerdict(unittest.TestCase):
         self.assertIn("--lang applies only to --explain", err)
         self.assertIn("machine-facing and language-neutral", err)
         self.assertEqual(out, "")
+
+
+class BothEntryPointsAgreeOnAnUnusableBaseline(unittest.TestCase):
+    """Leg (d), added by T-VHGATE2.1 (2026-08-18). The LAST place in the product
+    where "2 is the setup error, 1 is the verdict" did not hold.
+
+    Measured before the fix, from this directory:
+
+        python3 -m einvoice.report --baseline /nonexistent/b.json \\
+            examples/01-missing-fields/broken.xml      -> rc=1, stdout 0 bytes
+        python3 einvoice.py validate --baseline /nonexistent/b.json \\
+            examples/01-missing-fields/broken.xml      -> rc=2
+
+    A German ERP team wiring the regression gate into CI exactly as the compare
+    page teaches, whose baseline path typos or whose stored artifact goes stale,
+    got a RED BUILD asserting the invoice had been REJECTED — by a run that
+    loaded no baseline, validated nothing against it and wrote no diff document.
+
+    The rows are driven through BOTH entry points and the two exit codes are
+    compared TO EACH OTHER, never to a hard-coded module number: this file's
+    whole reason to exist is that a divergence between the two surfaces is the
+    defect shape, and pinning only "the module returns 2" would let the console
+    script drift away unnoticed. The shared value is then checked to be the
+    usage code, and explicitly NOT the verdict code.
+    """
+
+    #: One temp dir for the whole class: capturing a real baseline means
+    #: validating the vendored container, so it is done ONCE, not per row.
+    #: Nothing is written into the repo or into /tmp by hand (tempfile only) —
+    #: the same idiom as test_exit_codes.py's ``_baseline_from`` helper.
+    _tmp = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        tmp = cls._tmp.name
+
+        # (1) a path that is never created.
+        cls.missing = os.path.join(tmp, "never-written-baseline.json")
+
+        # (2) valid UTF-8, not valid JSON.
+        cls.not_json = os.path.join(tmp, "not-json-baseline.json")
+        with open(cls.not_json, "w", encoding="utf-8") as fh:
+            fh.write("this is a build log, not a report {\n")
+
+        # (3) a REAL report captured under the OTHER profile. Not hand-written:
+        #     it is whatever the shipped --format json emitter produces, so the
+        #     row cannot pass on a fixture the engine would reject for a
+        #     different reason.
+        cls.other_profile = os.path.join(tmp, "captured-under-xrechnung.json")
+        rc, out, err = run_module(["--format", "json"], profile=FATAL_PROFILE)
+        assert '"profile"' in out, (
+            "fixture drift: the report emitter no longer declares a profile, "
+            "so the mismatch row would test nothing\n%s%s" % (out[:400], err))
+        assert '"xrechnung"' in out, out[:400]
+        with open(cls.other_profile, "w", encoding="utf-8") as fh:
+            fh.write(out)
+        assert rc == EXIT_FAIL, rc      # container really does fail xrechnung
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def _rows(self):
+        return (
+            ("baseline path does not exist", self.missing,
+             "cannot read baseline"),
+            ("baseline is not valid JSON", self.not_json,
+             "is not valid JSON"),
+            ("baseline declares a different profile", self.other_profile,
+             "was captured under profile"),
+        )
+
+    def test_the_two_entry_points_return_the_SAME_code_on_every_refusal(self):
+        for label, base, fragment in self._rows():
+            with self.subTest(row=label):
+                rc_m, out_m, err_m = run_module(["--baseline", base])
+                rc_c, out_c, err_c = run_console(["--baseline", base])
+                # THE assertion: the two surfaces, compared to each other.
+                self.assertEqual(
+                    rc_m, rc_c,
+                    "%s: the two entry points disagree — module=%r "
+                    "console=%r\nmodule stderr: %s\nconsole stderr: %s"
+                    % (label, rc_m, rc_c, err_m, err_c))
+                # ... and the number they agree on is the setup error.
+                self.assertEqual(rc_m, EXIT_USAGE, "%s: %s" % (label, err_m))
+                self.assertNotEqual(
+                    rc_m, EXIT_FAIL,
+                    "%s: an unusable baseline was spelt as a REJECTED invoice, "
+                    "on a run that validated nothing against it" % label)
+                # No half-written document may reach a parser on either side.
+                self.assertEqual(out_m, "", "%s: module stdout not empty" % label)
+                self.assertEqual(out_c, "", "%s: console stdout not empty" % label)
+                # It must say WHY, in the engine's own words, with no traceback.
+                self.assertTrue(err_m.startswith("error: "),
+                                "%s: %r" % (label, err_m[:200]))
+                self.assertIn(fragment, err_m, "%s: %r" % (label, err_m[:300]))
+                self.assertIn(fragment, err_c, "%s: %r" % (label, err_c[:300]))
+                self.assertNotIn("Traceback", err_m)
+                self.assertNotIn("Traceback", err_c)
+
+    def test_a_USABLE_baseline_still_produces_a_verdict_on_both(self):
+        """The control for the row above: without it, refusing every baseline
+        outright would turn this class green and the feature off."""
+        base = os.path.join(self._tmp.name, "captured-under-en16931.json")
+        rc, out, err = run_module(["--format", "json"])
+        self.assertEqual(rc, EXIT_OK, err)
+        with open(base, "w", encoding="utf-8") as fh:
+            fh.write(out)
+        rc_m, out_m, err_m = run_module(["--baseline", base])
+        rc_c, out_c, err_c = run_console(["--baseline", base])
+        self.assertEqual(rc_m, rc_c, "module=%r console=%r" % (rc_m, rc_c))
+        self.assertEqual(rc_m, EXIT_OK, err_m)
+        self.assertIn("einvoice-conformance-diff/v1", out_m, err_m)
+        self.assertIn("einvoice-conformance-diff/v1", out_c, err_c)
 
 
 class TheValidSideIsUnmoved(unittest.TestCase):

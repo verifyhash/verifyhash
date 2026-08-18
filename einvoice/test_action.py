@@ -1129,11 +1129,17 @@ class BaselineRefusals(unittest.TestCase):
         self.assertIn("0 invoice file(s)", proc.stderr)
 
     def test_unreadable_baseline_surfaces_the_engine_message(self):
+        """REPOINTED 1 -> 2 by T-VHGATE2.1: the runner documents the delegated
+        `einvoice.report` run's code as its OWN (`return proc.returncode`), and
+        that code became the usage code when an unloadable baseline stopped
+        being spelt as a rejected invoice. The Action still fails the build —
+        it just no longer blames the invoice for a stale artifact path."""
         with tempfile.TemporaryDirectory() as tmp:
             missing = os.path.join(tmp, "nope.json")
             proc = run_runner(GOOD, os.path.join(tmp, "out.sarif"),
                               baseline=missing)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertNotEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("cannot read baseline", proc.stderr,
                       "the engine's own wording must reach the user")
 
@@ -1144,7 +1150,9 @@ class BaselineRefusals(unittest.TestCase):
                 fh.write("this is not a report\n")
             proc = run_runner(GOOD, os.path.join(tmp, "out.sarif"),
                               baseline=junk)
-        self.assertEqual(proc.returncode, 1, proc.stderr)
+        # REPOINTED 1 -> 2 by T-VHGATE2.1, same reason as the row above: a
+        # baseline the engine could not parse means nothing was diffed.
+        self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn("not valid JSON", proc.stderr)
 
     def test_unparseable_invoice_propagates_exit_3(self):
@@ -1173,7 +1181,9 @@ class BaselineRefusals(unittest.TestCase):
             capture_baseline(bad, base, profile="en16931")
             proc = run_runner(bad, os.path.join(tmp, "out.sarif"),
                               baseline=base, profile="xrechnung")
-        self.assertEqual(proc.returncode, 1, proc.stderr)
+        # REPOINTED 1 -> 2 by T-VHGATE2.1: this refusal is raised through the
+        # SAME BaselineError seam as the two rows above, so it moved with them.
+        self.assertEqual(proc.returncode, 2, proc.stderr)
         # Both profiles named, in the engine's words.
         self.assertIn("captured under profile 'en16931'", proc.stderr)
         self.assertIn("xrechnung", proc.stderr)

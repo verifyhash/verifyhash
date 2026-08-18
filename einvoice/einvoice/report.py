@@ -16,15 +16,22 @@ exactly when the invoice does):
 
     0   zero FATAL violations (the invoice is valid; warnings may be present)
     1   at least one FATAL violation (EXIT_FAIL). Also the two non-verdict
-        remainders this surface has always spent 1 on and still does: an
-        ``--explain`` id that is not in the remediation catalog, and an invoice
-        that exists but cannot be READ / a ``--baseline`` document that cannot
-        be loaded.
-    2   usage error (EXIT_USAGE) — argv was wrong and NOTHING was validated:
-        an unknown or console-script-only flag, a flag with no value, an
-        unknown ``--profile``/``--lang``/``--format`` value, a surplus
-        positional, or a named input file that is not on disk. Always one
-        ``error:`` line on stderr naming the offender, then the usage banner.
+        remainders this surface still spends 1 on: an ``--explain`` id that is
+        not in the remediation catalog, and an invoice that exists but cannot
+        be READ.
+    2   setup error (EXIT_USAGE) — the run was refused and NOTHING was
+        validated, so stdout stays EMPTY: an unknown or console-script-only
+        flag, a flag with no value, an unknown ``--profile``/``--lang``/
+        ``--format`` value, a surplus positional, or a named input file that
+        is not on disk (these also print the usage banner after the ``error:``
+        line); or, since T-VHGATE2.1, a ``--baseline`` document that cannot be
+        loaded — missing, not valid JSON, or declaring a different profile —
+        which prints the ``error:`` line alone. A bad baseline used to be 1,
+        on the reasoning that it is a file's CONTENT and not the shape of
+        argv; that distinction is invisible to the user and made CI go RED
+        asserting the invoice had been REJECTED by a run that loaded no
+        baseline and produced no diff, so it was abandoned (full reasoning at
+        the ``EXIT_OK`` block below).
     3   input is not well-formed XML (EXIT_PARSE) — folded into a report with
         ``valid=false`` and an ``error`` field, never raised
 
@@ -69,11 +76,14 @@ pre-existing failure does NOT break the build, only a regression does):
 
     0   ZERO new fatal violations (pre-existing fatals are tolerated)
     1   at least one NEW fatal violation appeared — a regression (EXIT_FAIL)
+    2   the baseline itself could not be used, so no diff exists (EXIT_USAGE);
+        stdout is empty. NOT a verdict on the invoice — see the code-2 row of
+        the plain-mode contract above
     3   the current invoice is not well-formed XML (EXIT_PARSE), folded into
         the diff document with an ``error`` field, as in plain mode
 
 A malformed / unreadable / wrong-shape baseline file is reported with a clear
-stderr message and a nonzero exit — never a traceback. So is a baseline that
+stderr message and exit 2 — never a traceback. So is a baseline that
 DECLARES a ``profile`` different from the one this run validates with: the two
 profiles are different rule sets (``xrechnung`` is ``en16931`` plus the BR-DE-*
 layer), so diffing across them scores a flag change as a regression. That is
@@ -159,12 +169,24 @@ REPORT_BATCH_SCHEMA_ID = "einvoice-conformance-batch/v1"
 #:     readable ``remediation_catalog.json``, stay 1 — ``cli._explain``'s
 #:     docstring already declares 1 as this surface's contract for both and says
 #:     it is "deliberately NOT re-coded as a usage error";
-#:   * a broken/missing ``--baseline`` document stays 1 (BaselineError) — the
-#:     doc's code-``2`` row is silent about a bad baseline, which is a file's
-#:     CONTENT, not the shape of argv;
 #:   * an EXISTING but unreadable invoice stays 1 — the doc's OS-error section
 #:     that mints 2 for that state scopes itself to "the single-file
 #:     subcommands (``validate``/``receipt``)" and does not reach this module.
+#:
+#: A broken/missing/mismatched ``--baseline`` document was a THIRD entry on that
+#: list until T-VHGATE2.1 (2026-08-18), on the reasoning that a bad baseline is a
+#: file's CONTENT and not the shape of argv. That distinction is abandoned
+#: because it is invisible to the user and EXIT-CODES.md refutes it twice: the
+#: general code-``2`` row already mints 2 for "a named input file that does not
+#: exist on disk" — a missing ``--baseline`` path is exactly that — and the
+#: dedicated "When, with ``--baseline`` set" table mints 2 for all five
+#: baseline-file cases and states the principle outright ("``2`` is the setup
+#: error, ``1`` is the verdict"). Measured on this tree before the fix
+#: (2026-08-18): ``-m einvoice.report --baseline /nonexistent/b.json
+#: examples/01-missing-fields/broken.xml`` exited 1 with a completely EMPTY
+#: stdout, i.e. a red CI build asserting the invoice had been REJECTED by a run
+#: that loaded no baseline and produced no diff document. ``einvoice validate``
+#: has answered the same three refusals with 2 since T-VHGATE.3.
 #:
 #: No verdict-bearing path moved: a real fatal is still 1 and not-well-formed
 #: input is still 3.
@@ -1494,7 +1516,7 @@ def check_baseline_profile(baseline, profile, baseline_path):
     :raises BaselineError: naming BOTH profiles, when the baseline declares a
         profile that differs. Raised through the SAME exception the four other
         baseline refusals use, so it reaches the user in the same voice, on
-        the same stream, and — on the ``einvoice validate`` console script —
+        the same stream, and — on BOTH entry points since T-VHGATE2.1 —
         through the same "no document written" seam that makes it exit 2.
     """
     declared = declared_baseline_profile(baseline)
@@ -4193,8 +4215,12 @@ def main(argv=None):
             baseline = load_baseline(baseline_path)
             declared = check_baseline_profile(baseline, profile, baseline_path)
         except BaselineError as exc:
+            # T-VHGATE2.1: a baseline the tool never managed to load means no
+            # diff was computed and NOTHING was validated — the code-2
+            # definition word for word — so this is the setup error, not a
+            # verdict. (Was EXIT_FAIL; see the module docstring.)
             sys.stderr.write("error: %s\n" % exc)
-            return EXIT_FAIL
+            return EXIT_USAGE
         if declared is None:
             # Legacy / undeclared baseline: the diff runs exactly as before,
             # but the precondition goes on the record instead of being assumed.

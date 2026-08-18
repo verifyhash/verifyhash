@@ -368,9 +368,18 @@ class BaselineRegressionDiff(unittest.TestCase):
         So this row is inverted rather than deleted: the two entry points must
         now AGREE on the usage code (that agreement is driven end-to-end in
         test_report_usage_exit.py), and the module must SAY what it refused.
-        What did NOT move is asserted right below: a broken ``--baseline``
-        document is still 1, because EXIT-CODES.md's code-`2` row is silent
-        about a bad baseline — that is a file's content, not the shape of argv.
+        REPINNED AGAIN, 1 -> 2, by T-VHGATE2.1 (2026-08-18): the tail of this
+        test used to assert that a missing ``--baseline`` document was STILL 1,
+        on the reasoning that a bad baseline is a file's content rather than the
+        shape of argv. That was the last surviving false verdict in the product
+        — measured, the module exited 1 with an EMPTY stdout, so a CI gate went
+        red asserting the invoice was REJECTED by a run that loaded no baseline
+        and wrote no diff. EXIT-CODES.md mints 2 for "a named input file that
+        does not exist on disk" and for all five baseline-file cases, and the
+        console script has answered 2 all along. The assertion is REPOINTED to
+        the correct number, not weakened: the ``error:`` wording is still pinned
+        below, and the two entry points are compared against EACH OTHER in
+        test_report_usage_exit.py so the next divergence fails a gate.
         """
         proc = subprocess.run(
             [sys.executable, "-m", "einvoice.report", "--bogusflag",
@@ -385,8 +394,14 @@ class BaselineRegressionDiff(unittest.TestCase):
                 [sys.executable, "-m", "einvoice.report", "--baseline",
                  os.path.join(tmp, "gone.json"), PASS_FIXTURE],
                 cwd=HERE, capture_output=True)
-            self.assertEqual(proc.returncode, EXIT_FAIL, proc.stderr)
+            self.assertEqual(proc.returncode, EXIT_USAGE, proc.stderr)
+            self.assertNotEqual(
+                proc.returncode, EXIT_FAIL,
+                "a baseline that could not be loaded must never be spelt as a "
+                "rejected invoice")
             self.assertIn(b"error: cannot read baseline", proc.stderr)
+            self.assertEqual(proc.stdout, b"",
+                             "no diff document may reach stdout on a refusal")
 
 
 class SignalAbortCodes(unittest.TestCase):

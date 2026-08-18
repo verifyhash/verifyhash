@@ -296,10 +296,21 @@ Scope and invariants:
   a flag with no value, an unknown `--profile`/`--lang`/`--format` value, a
   surplus positional, a named input file not on disk — always with one `error:`
   line naming the offender, and for `--fail-on` the accepted `fatal, warning,
-  information`. Three module paths stay at `1` because this table does not cover
-  them: an uncatalogued `--explain` id, an unloadable `--baseline` document, and
-  an existing-but-unreadable invoice (the unreadable row above scopes itself to
-  `validate`/`receipt`). No verdict-bearing code moved — a real fatal is still
+  information`. Two module paths stay at `1` because this table does not cover
+  them: an uncatalogued `--explain` id and an existing-but-unreadable invoice
+  (the unreadable row above scopes itself to `validate`/`receipt`). A third, an
+  unloadable `--baseline` document, left that list in T-VHGATE2.1 (2026-08-18):
+  it had been held back on the reasoning that a bad baseline is a file's
+  *content* rather than the shape of argv, but that distinction is invisible to
+  the user and **this document already refutes it twice** — the code-`2` row
+  above mints `2` for "a named input file that does not exist on disk", which a
+  missing `--baseline` path is exactly, and the "When, with `--baseline` set"
+  table heading this section mints `2` for all five baseline-file cases. Measured before the fix:
+  `python3 -m einvoice.report --baseline <missing path> broken.xml` exited `1`
+  with an empty stdout — a red build blaming the invoice for a run that loaded
+  no baseline and wrote no diff document. It now exits `2`, the same number
+  `einvoice validate` has returned for those refusals since T-VHGATE.3.
+  No verdict-bearing code moved — a real fatal is still
   `1` and not-well-formed input is still `3`. Driven end-to-end against **both**
   entry points by `test_report_usage_exit.py` and pinned by `test_exit_codes.py`.
 - **The banner names the command you typed.** A `--baseline` refusal prints

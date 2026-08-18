@@ -885,6 +885,89 @@ def _load_export_rules():
 # asserts byte equality with the tree).
 _EXPORT_RULES = _load_export_rules()
 
+
+# ---------------------------------------------------------------------------
+# SYNTAX-BINDING COVERAGE FIGURES — ONE derivation, BOTH languages
+# ---------------------------------------------------------------------------
+#
+# The English landing carries a section titled "Reproduce these numbers
+# yourself" whose opening sentence is "nothing here is a hand-typed figure".
+# Directly above it, the syntax-binding sentence used to hand-type
+# the proven/total pairs for both syntaxes as four decimal literals. Both
+# halves of every one of those four integers are already in committed JSON in
+# this directory, so the honest fix is to read them:
+#
+#   syntax_binding_catalog.json -> ["accounting"]["ubl"|"cii"]["total"]
+#       the DENOMINATORS: how many syntax-binding asserts (UBL-CR-*/UBL-DT-*/
+#       UBL-SR-* and CII-DT-*/CII-SR-*) the two official CEN artifacts carry.
+#   known_open_audit.json -> ["entries"]
+#       the SUBTRAHENDS: the machine-listed known-open asserts, one entry per
+#       assert, each carrying the syntax it belongs to in its "binding" field.
+#       (The file's top-level ["counts"] is a split by *class*
+#       — needs-general-xpath / needs-external-codelist — NOT by syntax, so
+#       the per-syntax split has to come from the entries themselves.)
+#
+# proven = total - known_open, per syntax. Nothing here is a literal, and both
+# the English and the German landing render from this ONE value, so the two
+# pages cannot drift apart or away from the artifacts.
+SYNTAX_BINDING_CATALOG_JSON = os.path.join(HERE, "syntax_binding_catalog.json")
+KNOWN_OPEN_AUDIT_JSON = os.path.join(HERE, "known_open_audit.json")
+
+# The two ``binding`` values known_open_audit.json uses, mapped to the
+# syntax_binding_catalog.json accounting key they subtract from.
+_KNOWN_OPEN_BINDINGS = {"UBL": "ubl", "CII": "cii"}
+
+
+def _load_syntax_binding_coverage():
+    """The four syntax-binding integers, derived from committed JSON.
+
+    Returns a dict with ``ubl_total``/``ubl_open``/``ubl_proven`` and the CII
+    triple, plus ``open_total``. Raises rather than guessing if either file
+    has drifted into a shape this derivation would silently mis-read.
+    """
+    with open(SYNTAX_BINDING_CATALOG_JSON, "r", encoding="utf-8") as fh:
+        catalog = json.load(fh)
+    with open(KNOWN_OPEN_AUDIT_JSON, "r", encoding="utf-8") as fh:
+        audit = json.load(fh)
+
+    accounting = catalog["accounting"]
+    entries = audit["entries"]
+    if not isinstance(entries, list):
+        raise ValueError(
+            "known_open_audit.json['entries'] is %s, expected a list of "
+            "per-assert entries" % type(entries).__name__)
+
+    open_counts = {key: 0 for key in _KNOWN_OPEN_BINDINGS.values()}
+    for entry in entries:
+        binding = entry.get("binding")
+        key = _KNOWN_OPEN_BINDINGS.get(binding)
+        if key is None:
+            raise ValueError(
+                "known_open_audit.json entry %r has binding %r, which is not "
+                "one of %s — the per-syntax split cannot be derived"
+                % (entry.get("id"), binding,
+                   sorted(_KNOWN_OPEN_BINDINGS)))
+        open_counts[key] += 1
+
+    figures = {"open_total": len(entries)}
+    for key in ("ubl", "cii"):
+        total = int(accounting[key]["total"])
+        known_open = open_counts[key]
+        if not 0 <= known_open <= total:
+            raise ValueError(
+                "%s known-open count %d is not within its total %d"
+                % (key.upper(), known_open, total))
+        figures[key + "_total"] = total
+        figures[key + "_open"] = known_open
+        figures[key + "_proven"] = total - known_open
+    return figures
+
+
+# Loaded once at import, like _EXPORT_RULES above: a pure read of committed
+# generated files, so render_page() stays deterministic and test_site.py's
+# byte-equality regeneration still holds.
+_SYNTAX_BINDING = _load_syntax_binding_coverage()
+
 # HOW THE TWO SYNTAXES ARE SPELLED ON A RULE PAGE, AND WHY THE HYPHENS.
 # The site's comparison page names them "UBL 2.1 Invoice / CreditNote" and
 # "UN/CEFACT CII"; these pages join the words with hyphens instead, and that is
@@ -1997,13 +2080,16 @@ def render_landing():
       "— pure syntax-layer restrictions like &ldquo;this element must not "
       "appear&rdquo; or &ldquo;at most one of X&rdquo;. A restricted data-driven "
       "evaluator mirrors "
-      "<strong>741 of 756 UBL + 554 of 583 CII</strong> of these per binding, "
+      "<strong>%(ubl_proven)d of %(ubl_total)d UBL + %(cii_proven)d of "
+      "%(cii_total)d CII</strong> of these per binding, "
       "each differential-proven against the official Schematron at "
-      "<strong>0 divergences</strong>; the remaining 44 (15 UBL + 29 CII) are "
+      "<strong>0 divergences</strong>; the remaining %(open_total)d "
+      "(%(ubl_open)d UBL + %(cii_open)d CII) are "
       "machine-listed as known-open in <code>COVERAGE.md</code>, never guessed. "
       "They surface under a distinct <code>syntax_bindings</code> category in "
       "the <code>--json</code> output as advisory warnings that never change the "
-      "exit code, kept strictly separate from the 297 business-rule count.</p>")
+      "exit code, kept strictly separate from the 297 business-rule count.</p>"
+      % _SYNTAX_BINDING)
     w('<ul class="rules">')
     w('<li><a href="%s">Coverage matrix (COVERAGE.md)</a> — the authoritative '
       "per-rule inventory: every asserted rule, the syntax it is proven in, "
@@ -3831,6 +3917,79 @@ def render_de():
                 "den offiziellen Validator Ihres Empf&auml;ngers laufen "
                 "&mdash; dieses Werkzeug ist der schnelle Vorab-Check, der "
                 "die typischen Fehler fr&uuml;h f&auml;ngt")))
+
+    # ---- ... und wie Sie genau das selbst nachrechnen ----------------------
+    #
+    # KEIN neues <h2>: das hier VERLAENGERT den Abschnitt "Ehrliche Abdeckung"
+    # um seinen fehlenden letzten Schritt. Der Absatz darueber endet mit einem
+    # Verweis auf ein DOKUMENT (COVERAGE.md) — das ist ein Zeigefinger, kein
+    # Beweis. Der deutsche Leser vergleicht dieses Paket mit dem KOSTENLOSEN
+    # amtlichen KoSIT-Validator; genau er braucht deshalb den ausfuehrbaren
+    # Gegenbeweis, den die englische Startseite unter "Reproduce these numbers
+    # yourself" laengst anbietet und den die deutsche Seite bisher nirgends
+    # gemacht hat. ORIGINAL DEUTSCH, keine Uebersetzung des englischen
+    # Abschnitts: die englische Fassung argumentiert gegen "warum einem
+    # privaten Paket trauen", die deutsche gegen "warum nicht einfach den
+    # amtlichen Validator".
+    #
+    # KEIN _claim()-Wrapper: die Slug-Mengen beider Startseiten muessen
+    # identisch bleiben (test_de_claim_parity), und diese Absaetze sind keine
+    # Limitationsaussage, sondern eine Anleitung. Plain HTML haelt die
+    # Paritaet unberuehrt.
+    #
+    # KEINE ZWEITE ZIFFER: alle vier Zahlen kommen aus _SYNTAX_BINDING, also
+    # aus denselben zwei committeten JSONs, aus denen der englische Absatz
+    # rendert. Ein Auseinanderdriften der beiden Sprachen ist damit
+    # konstruktiv ausgeschlossen.
+    w("<p>Und &bdquo;nachrechnen&ldquo; ist hier w&ouml;rtlich gemeint. "
+      "Nehmen Sie die gr&ouml;&szlig;te Zahl dieser Seite, die niemand "
+      "auswendig pr&uuml;fen kann: die <em>Syntaxbindung</em>. Neben den 297 "
+      "Gesch&auml;ftsregeln tragen die beiden CEN-Artefakte eine zweite, weit "
+      "gr&ouml;&szlig;ere Schicht rein syntaktischer Einschr&auml;nkungen "
+      "(<code>UBL-CR-*</code>, <code>UBL-DT-*</code>, <code>UBL-SR-*</code> "
+      "beziehungsweise <code>CII-DT-*</code>, <code>CII-SR-*</code>) &mdash; "
+      "S&auml;tze der Art &bdquo;dieses Element darf hier nicht "
+      "stehen&ldquo; oder &bdquo;h&ouml;chstens eines von X&ldquo;. Davon "
+      "bildet die Engine <strong>%(ubl_proven)d von %(ubl_total)d in "
+      "UBL</strong> und <strong>%(cii_proven)d von %(cii_total)d in "
+      "CII</strong> nach, jede einzelne differenziell gegen das amtliche "
+      "Schematron gepr&uuml;ft, mit <strong>0 Abweichungen</strong>.</p>"
+      % _SYNTAX_BINDING)
+    w("<p>Die verbleibenden %(open_total)d (%(ubl_open)d UBL + %(cii_open)d "
+      "CII) sind weder geraten noch stillschweigend unterschlagen: sie stehen "
+      "maschinell aufgelistet als <em>known-open</em> in der "
+      'Abdeckungsmatrix, mit dem Grund je Eintrag. Sie sind au&szlig;erdem '
+      "strikt von den 297 Gesch&auml;ftsregeln getrennt gehalten. Befunde aus "
+      "dieser Schicht erscheinen im <code>--json</code>-Bericht unter der "
+      "eigenen Kategorie <code>syntax_bindings</code> und sind <em>beratende "
+      "Warnungen</em>: sie &auml;ndern den Exit-Code nie. Ihr CI-Gate kippt "
+      "also nicht dadurch, dass diese Schicht w&auml;chst &mdash; und ein "
+      "gr&uuml;nes Ergebnis bedeutet unver&auml;ndert genau das, was oben "
+      "steht.</p>"
+      % _SYNTAX_BINDING)
+    w("<p>Diese vier Zahlen m&uuml;ssen Sie uns nicht abnehmen, und Sie "
+      "m&uuml;ssen daf&uuml;r auch keine Abdeckungsmatrix lesen. Aus einem "
+      "<strong>Repository-Checkout</strong> des Verzeichnisses "
+      "<code>einvoice/</code> baut ein einziges eingechecktes Skript sie aus "
+      "den mitgelieferten amtlichen Artefakten neu auf:</p>")
+    w("<pre><code>%s</code></pre>"
+      % _h("PYTHONPATH=$HOME/.local/lib/python3.10/site-packages "
+           "python3 prove.py"))
+    w('<p><a href="%s"><code>prove.py</code></a> f&auml;hrt den '
+      "vollst&auml;ndigen Differenzialvergleich &uuml;ber alle Zweige plus "
+      "das Konformit&auml;tskorpus, pr&uuml;ft die Abweichungszahl gegen das "
+      "amtliche CEN-/KoSIT-Schematron und druckt am Ende die "
+      "Abdeckungs-Kennzahlen, die es in genau diesem Lauf frisch errechnet "
+      "hat &mdash; keine davon liest es aus einem String im Quelltext, eine "
+      "veraltete Zahl kann also nicht durchrutschen. Bei jedem Fehlschlag "
+      "endet es mit Exit-Code ungleich&nbsp;0. Zwei ehrliche Hinweise dazu: "
+      "es l&auml;uft einige Minuten, und der <em>Beweislauf</em> setzt Java "
+      "und Saxon voraus &mdash; er f&uuml;hrt das amtliche Schematron im "
+      "Original aus, um sich Regel f&uuml;r Regel damit zu vergleichen; genau "
+      "darauf zeigt das <code>PYTHONPATH=</code> am Zeilenanfang. Das "
+      "<em>Pr&uuml;fen</em> Ihrer eigenen Rechnung ist davon unber&uuml;hrt "
+      "und braucht weiterhin weder Java noch Saxon noch Netzzugriff.</p>"
+      % _h(_REPO_PROVE))
 
     # ---- Installation + erste Pruefung ------------------------------------
     w("<h2>Installation und erste Pr&uuml;fung</h2>")

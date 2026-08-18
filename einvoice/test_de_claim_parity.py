@@ -275,6 +275,168 @@ class ClaimParity(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# SYNTAX-BINDING PROOF PARITY (T-VHDEPROOF.1).
+#
+# THE FAILURE THIS ADDS. The slug parity above guards CLAIMS — the sentences
+# wrapped in data-claim. It says nothing about the strongest ARGUMENT on the
+# English landing, which carries no claim tag at all: the syntax-binding
+# coverage figures plus the "reproduce these numbers yourself" route (the
+# prove.py command and a link to it). For a German reader that argument is the
+# whole sale, because the incumbent they are comparing against is a FREE
+# artifact issued by their own government (the KoSIT validator) — "run one
+# committed script and recompute our numbers" is the only answer to "why trust
+# a private package over the official one?". Measured before this pin existed,
+# www/de/index.html contained NONE of the four figures and no mention of
+# prove.py, while www/index.html carried each of them. An argument written
+# only on the channel the buyer does not read is an argument not made.
+#
+# HOW IT IS ASSERTED, AND WHY NO DIGIT APPEARS BELOW. This module hard-codes
+# no coverage figure. It reads BOTH pages at test time and, separately,
+# re-derives the figures the way gen_site now does — from
+# syntax_binding_catalog.json and known_open_audit.json, via
+# gen_site._SYNTAX_BINDING. It then (a) cross-checks the derivation against
+# the integers the ENGLISH page actually prints in its syntax-binding
+# sentence, so the derivation cannot silently disagree with the shipped page,
+# and (b) requires each of those integers, plus the prove.py route, on the
+# GERMAN page. Recomputing the artifacts (new CEN release, a known-open entry
+# closed) moves every number on both pages and in this test together; hard-
+# coding one here would have been the defect's next generation.
+# ---------------------------------------------------------------------------
+
+# The English landing's syntax-binding sentence, in the shape gen_site emits:
+# "<strong>P of T UBL + P of T CII</strong>". Read out of the VISIBLE text
+# (tags dropped) so the markup around it may be restyled freely.
+_EN_SYNTAX_BINDING_RE = re.compile(
+    r"(\d+)\s+of\s+(\d+)\s+UBL\s*\+\s*(\d+)\s+of\s+(\d+)\s+CII")
+
+# The reproduce entrypoint, as a bare filename and as a link target.
+_PROVE_SCRIPT = "prove.py"
+_PROVE_HREF_RE = re.compile(r'href="[^"]*prove\.py"')
+
+
+def _page(rel_path):
+    """Raw HTML of one generated page."""
+    path = os.path.join(WWW_DIR, *rel_path.split("/"))
+    if not os.path.exists(path):
+        raise AssertionError(
+            "www/%s does not exist — run `python3 gen_site.py` first"
+            % rel_path)
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+class SyntaxBindingProofParity(unittest.TestCase):
+    """The German landing states every syntax-binding figure the English one
+    states, and offers the same executable-proof route."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.en_raw = _page(EN_PAGE)
+        cls.de_raw = _page(DE_PAGE)
+        cls.en_text = _text(cls.en_raw)
+        cls.de_text = _text(cls.de_raw)
+        cls.figures = _gen._SYNTAX_BINDING
+
+    def _derived(self):
+        """The four integers, keyed by the role they play in the sentence."""
+        f = self.figures
+        return (
+            ("UBL proven", f["ubl_proven"]),
+            ("UBL total", f["ubl_total"]),
+            ("CII proven", f["cii_proven"]),
+            ("CII total", f["cii_total"]),
+        )
+
+    # -- the derivation must agree with what the English page prints --------
+
+    def test_english_page_prints_the_derived_syntax_binding_figures(self):
+        """gen_site derives these from two committed JSONs; the English page
+        is the shipped rendering of that derivation. If they ever disagree,
+        the German assertions below would be pinning the wrong numbers."""
+        found = _EN_SYNTAX_BINDING_RE.search(self.en_text)
+        self.assertIsNotNone(
+            found,
+            "www/%s no longer carries a syntax-binding sentence of the shape "
+            "'<P> of <T> UBL + <P> of <T> CII'. Either the sentence was "
+            "reworded (update _EN_SYNTAX_BINDING_RE) or the strongest "
+            "argument on the landing page was deleted." % EN_PAGE)
+        printed = tuple(int(g) for g in found.groups())
+        derived = tuple(value for _label, value in self._derived())
+        self.assertEqual(
+            printed, derived,
+            "www/%s prints syntax-binding figures %r, but the derivation "
+            "from syntax_binding_catalog.json + known_open_audit.json yields "
+            "%r. A page rendered from a literal has drifted from the "
+            "artifacts." % (EN_PAGE, printed, derived))
+
+    def test_derivation_is_internally_consistent(self):
+        """proven + known-open == total, per syntax, and the two known-open
+        halves account for every audited entry. This is what stops the helper
+        from returning a plausible-looking but wrong split."""
+        f = self.figures
+        for syntax in ("ubl", "cii"):
+            self.assertEqual(
+                f[syntax + "_proven"] + f[syntax + "_open"],
+                f[syntax + "_total"],
+                "%s syntax-binding accounting does not add up" % syntax.upper())
+        self.assertEqual(
+            f["ubl_open"] + f["cii_open"], f["open_total"],
+            "the per-syntax known-open split does not sum to the number of "
+            "entries in known_open_audit.json")
+
+    # -- the pin the German page was missing --------------------------------
+
+    def test_german_page_states_every_syntax_binding_figure(self):
+        """Each integer the English landing states must also appear on the
+        German landing. Read off both pages, never typed here."""
+        for label, value in self._derived():
+            with self.subTest(figure=label):
+                self.assertRegex(
+                    self.de_text, r"(?<!\d)%d(?!\d)" % value,
+                    "www/%s does not state the %s syntax-binding figure "
+                    "(%d) that www/%s states. The German landing is the "
+                    "surface that argues against the free official KoSIT "
+                    "validator; leaving the coverage numbers off it means "
+                    "the argument was never made to the buyer who reads "
+                    "that page." % (DE_PAGE, label, value, EN_PAGE))
+
+    def test_german_page_offers_the_prove_route(self):
+        """The figures alone are a claim. The reproduce entrypoint is what
+        turns them into something the reader can check without trusting us."""
+        self.assertIn(
+            _PROVE_SCRIPT, self.en_text,
+            "www/%s no longer names %s — this pin compares the German page "
+            "AGAINST the English one, so the English side must still offer "
+            "the route." % (EN_PAGE, _PROVE_SCRIPT))
+        self.assertIn(
+            _PROVE_SCRIPT, self.de_text,
+            "www/%s never mentions %s. The English landing hands the reader "
+            "a single committed command that recomputes every figure on the "
+            "page; the German landing must hand over the same command."
+            % (DE_PAGE, _PROVE_SCRIPT))
+        self.assertRegex(
+            self.de_raw, _PROVE_HREF_RE.pattern,
+            "www/%s names %s but does not LINK to it. A filename the reader "
+            "cannot click is a citation they cannot follow."
+            % (DE_PAGE, _PROVE_SCRIPT))
+
+    def test_the_pin_itself_hard_codes_no_coverage_figure(self):
+        """Guard on this file: the whole point is that it reads the numbers
+        rather than snapshotting them. A future edit that pastes a figure in
+        here to 'make it pass' recreates the defect one layer down."""
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            source = fh.read()
+        for _label, value in self._derived():
+            self.assertNotRegex(
+                source, r"(?<!\d)%d(?!\d)" % value,
+                "%s hard-codes the coverage figure %d. Derive it from "
+                "gen_site._SYNTAX_BINDING or read it off the English page "
+                "instead — a snapshot here goes stale the moment the CEN "
+                "artifacts are re-measured."
+                % (os.path.basename(__file__), value))
+
+
+# ---------------------------------------------------------------------------
 # The German walkthrough's finding cards (T-VHDEWALK.1).
 #
 # Same class of failure as the one above, one page over: a German page that

@@ -1254,8 +1254,8 @@ def build_batch_text(batch, lang="en"):
     dumps and what ``render_batch(batch, "junit")`` renders, and which
     ``--baseline`` diffs on a key that includes the message.
 
-    MEASURED defect the ``lang`` parameter closes (T-VHLBATCH.1, 2026-08-18,
-    einvoice 0.2.10): over a directory of two copies of
+    MEASURED defect the ``lang`` parameter closes (T-VHLBATCH.1, 2026-08-18):
+    over a directory of two copies of
     ``examples/01-missing-fields/broken.xml``,
     ``validate-batch --profile xrechnung --format text`` emitted the SAME 1298
     bytes under ``--lang en`` and ``--lang de``, while the single-file

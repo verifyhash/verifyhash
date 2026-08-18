@@ -3711,6 +3711,146 @@ GERMAN_PROVENANCE = {
 #: field (``german   :``, English like every other label in that block).
 _GERMAN_PROVENANCE_LABEL = {"en": "german", "de": "Deutsche Fassung"}
 
+#: The two syntax names, spelled EXACTLY as the generated rule pages spell them
+#: (``gen_site._SYNTAX_SHORT``) so a reader who follows the ``rule page:`` link
+#: from this block meets the same two words there. They are proper names of
+#: standards, so they are byte-identical in both languages; only the surrounding
+#: grammar is translated.
+_SYNTAX_SHORT = {"ubl": "UBL-2.1", "cii": "UN/CEFACT-CII"}
+
+#: How the ``location`` VALUE labels its own syntax, mirroring the rule pages'
+#: ``Location (UBL-2.1 path)`` heading. The heading cannot move into this
+#: block's label column (every label here is padded to one width), so the label
+#: rides on the value instead — same words, same claim.
+_SYNTAX_PATH_SUFFIX = {"en": " (%s path)", "de": " (%s-Pfad)"}
+
+#: The disclosure sentence for the ``syntax`` field, per language and per case.
+#:
+#: WHY THIS FIELD EXISTS (measured 2026-08-18): `--explain BR-DE-2` printed
+#: `location : /ubl:Invoice/cac:AccountingSupplierParty` and a `fix` quoting the
+#: same string, with nothing anywhere in the block saying which of XRechnung's
+#: TWO official syntaxes that address belongs to. Every failure report routes
+#: the reader here, and the German adopters this product exists for are as
+#: likely to hold a ZUGFeRD/Factur-X (UN/CEFACT-CII) file as a UBL one — that
+#: reader was being handed an element path their document cannot contain, with
+#: no hint that there was even a question to ask. Naming the syntax is the whole
+#: fix: it costs one line and it is derived, not asked for. A `--syntax` flag
+#: was explicitly rejected — it makes the reader responsible for our
+#: correctness, and the reader who most needs this does not know to pass it.
+#:
+#: The four cases are the four honest answers :func:`_address_syntax` and
+#: ``cii_locations.cii_address`` can produce between them; ``%s`` takes the CII
+#: address or the business terms, never a path this project invented. The
+#: "no ... path for this rule is published here" clause is lifted VERBATIM from
+#: the wording the generated rule pages already ship, so the CLI and the web
+#: surface make one claim in one voice.
+SYNTAX_DISCLOSURE = {
+    "en": {
+        "cii": ("the location and fix addresses above are %(this)s paths — "
+                "the syntax ZUGFeRD and Factur-X carry"),
+        "path": ("the location and fix addresses above are %(this)s paths; "
+                 "in %(other)s (ZUGFeRD/Factur-X) the same rule addresses "
+                 "%(addr)s"),
+        "terms": ("the location and fix addresses above are %(this)s paths, "
+                  "and no %(other)s path for this rule is published here; in "
+                  "a %(other)s file look for the business terms %(addr)s "
+                  "instead"),
+        "none": ("the location and fix addresses above are %(this)s paths, "
+                 "and no %(other)s path for this rule is published here"),
+        "neutral": ("the location and fix addresses above carry no namespace "
+                    "prefix, so they read the same in %(ubl)s and in %(cii)s"),
+    },
+    "de": {
+        "cii": ("Die Adressen in „location“ und „fix“ sind %(this)s-Pfade — "
+                "die Syntax, die ZUGFeRD und Factur-X transportieren"),
+        "path": ("Die Adressen in „location“ und „fix“ sind %(this)s-Pfade; in "
+                 "%(other)s (ZUGFeRD/Factur-X) adressiert dieselbe Regel "
+                 "%(addr)s"),
+        "terms": ("Die Adressen in „location“ und „fix“ sind %(this)s-Pfade; "
+                  "ein %(other)s-Pfad für diese Regel wird hier nicht "
+                  "veröffentlicht — suchen Sie in einer %(other)s-Datei "
+                  "stattdessen nach den Geschäftsbegriffen %(addr)s"),
+        "none": ("Die Adressen in „location“ und „fix“ sind %(this)s-Pfade; "
+                 "ein %(other)s-Pfad für diese Regel wird hier nicht "
+                 "veröffentlicht"),
+        "neutral": ("Die Adressen in „location“ und „fix“ tragen kein "
+                    "Namensraum-Präfix und lesen sich in %(ubl)s und in "
+                    "%(cii)s gleich"),
+    },
+}
+
+
+def _address_syntax(prov_source, location):
+    """Which XML syntax the published address of one catalog entry is in.
+
+    DERIVED, per call, from the entry's OWN ``provenance.source`` — the tag
+    naming the Schematron artifact the rule was extracted from, which is what
+    decides the syntax its ``location_hint`` is written in. Measured on the
+    committed catalog (297 entries): ``en16931-ubl`` 198, ``xrechnung-ubl`` 97,
+    ``xrechnung-cii`` 2. There is deliberately NO list of rule ids here: the
+    catalog is the single source of this fact and a second copy of 297 ids in
+    ``report.py`` would be a fact that could rot.
+
+    Returns ``"ubl"``, ``"cii"``, or ``""`` for "cannot claim a syntax".
+
+    The ``""`` case is not a defensive stub, it is one real entry: the catalog's
+    hint for ``PEPPOL-EN16931-R008`` is ``//*[not(*) and not(normalize-space())]``
+    — an XPath predicate carrying no namespace prefix at all, which really does
+    read the same in both syntaxes. Its provenance is ``en16931-ubl``, so
+    provenance ALONE would mislabel it "a UBL-2.1 path"; the extra
+    ``is_ubl_shaped`` check (``cii_locations``' own predicate, not a second copy
+    of it) is what keeps the claim true for that one entry. An unrecognised or
+    missing provenance tag also returns ``""`` rather than guessing.
+    """
+    tag = (prov_source or "").rsplit("-", 1)[-1].lower()
+    if tag not in _SYNTAX_SHORT or not location:
+        return ""
+    if tag == "ubl" and not _cii_locations.is_ubl_shaped(location):
+        return ""
+    return tag
+
+
+def _syntax_disclosure(entry, rule_id, catalog, lang="en"):
+    """The ``syntax`` line's value for one catalog entry, in ``lang``.
+
+    Returns ``None`` when no honest claim can be made about the address at all
+    (no location hint), in which case ``format_explain`` omits the field rather
+    than printing an empty one.
+
+    The CII side is NOT computed here: it is asked of
+    :func:`einvoice.cii_locations.cii_address`, the same single origin the
+    machine record's ``location`` goes through when ``validate`` runs on a
+    ``CrossIndustryInvoice`` (``localize_remediation`` is a thin wrapper over
+    it). So the address this line shows a UBL reader and the address a CII run
+    actually publishes cannot drift apart, and no path mapping is duplicated in
+    this module. Which of ``cii_address``' three outcomes happened is read off
+    ``CII_ELEMENT_MAP`` — its own table — because a proven ``ram:`` path and a
+    degradation to business terms deserve different sentences and the return
+    type alone does not distinguish them.
+    """
+    location = entry.get("location_hint") or ""
+    if not location:
+        return None
+    row = SYNTAX_DISCLOSURE.get(lang) or SYNTAX_DISCLOSURE["en"]
+    syntax = _address_syntax((entry.get("provenance") or {}).get("source"),
+                             location)
+    subst = {"ubl": _SYNTAX_SHORT["ubl"], "cii": _SYNTAX_SHORT["cii"]}
+    if not syntax:
+        return row["neutral"] % subst
+    subst["this"] = _SYNTAX_SHORT[syntax]
+    subst["other"] = _SYNTAX_SHORT["cii" if syntax == "ubl" else "ubl"]
+    if syntax == "cii":
+        return row["cii"] % subst
+    if _cii_locations.CII_ELEMENT_MAP.get(location) is not None:
+        subst["addr"] = "`%s`" % _cii_locations.cii_address(
+            location, rule_id, catalog)
+        return row["path"] % subst
+    terms = _cii_locations.cii_address(location, rule_id, catalog)
+    if terms:
+        subst["addr"] = terms
+        return row["terms"] % subst
+    return row["none"] % subst
+
 
 def _german_provenance(de_source, lang="en"):
     """The provenance sentence for one ``de_source``, rendered in ``lang``.
@@ -3777,6 +3917,16 @@ def format_explain(rule_id, catalog=None, lang="en"):
         with a German tax authority, and the block would otherwise present them
         identically.
 
+    A ``syntax`` field (T-VHCIIREM.2) states, in BOTH languages, which of
+    XRechnung's two official XML syntaxes the ``location`` and ``fix``
+    addresses are written in, and — where :mod:`einvoice.cii_locations` can
+    prove one — what the same rule addresses in the other syntax. The value is
+    derived per call from this entry's ``provenance.source`` (see
+    :func:`_address_syntax`); the short tag is repeated on the ``location``
+    value itself, exactly as the generated rule pages head that field
+    ``Location (UBL-2.1 path)``. Where no honest address in the other syntax
+    exists the line SAYS SO instead of inventing one.
+
     Two ONWARD-ROUTE lines close the block in both languages (T-VHUX2.5), so
     the landing page of every failure report is not itself a dead end:
 
@@ -3833,16 +3983,34 @@ def format_explain(rule_id, catalog=None, lang="en"):
         # surfaces, so the two can no longer drift apart.
         german_line = _german_provenance(entry.get("de_source"), lang)[0]
 
+    # WHICH SYNTAX IS THIS ADDRESS IN? (T-VHCIIREM.2.) `location` and the
+    # address quoted inside `fix` are XPaths into ONE of XRechnung's two
+    # official syntaxes, and until now the block never said which — so a reader
+    # holding a ZUGFeRD/Factur-X (UN/CEFACT-CII) file was sent to an element
+    # their document cannot contain. Both are labelled from the SAME derivation
+    # (`_address_syntax`, the entry's own provenance) so the short tag on the
+    # value and the sentence below it can never disagree.
+    location = entry.get("location_hint", "") or ""
+    address_syntax = _address_syntax((prov.get("source")), location)
+    location_shown = location or "(unspecified)"
+    if address_syntax:
+        location_shown += (_SYNTAX_PATH_SUFFIX.get(lang)
+                           or _SYNTAX_PATH_SUFFIX["en"]) % (
+            _SYNTAX_SHORT[address_syntax],)
+    syntax_line = _syntax_disclosure(entry, canonical, catalog, lang)
+
     lines = [
         "%s  %s" % (canonical, title),
         "",
         "  requires : %s" % requires,
         "  BT/BG    : %s" % (", ".join(bt_bg) if bt_bg else "(none)"),
-        "  location : %s" % (entry.get("location_hint", "") or "(unspecified)"),
+        "  location : %s" % location_shown,
         "  fix      : %s" % fix,
         "  severity : %s" % (entry.get("severity", "") or "(unspecified)"),
         "  source   : %s (Schematron)" % prov_source,
     ]
+    if syntax_line:
+        lines.append("  syntax   : %s" % syntax_line)
     if german_line:
         lines.append("  german   : %s" % german_line)
     if prov_assert:

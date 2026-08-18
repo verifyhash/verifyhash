@@ -28,6 +28,17 @@ T-VHUX2.5 added the two ONWARD-ROUTE lines and the three guards they need:
      fenced ```text blocks are re-run here and compared BYTE FOR BYTE against
      the live output of the `sh` command shown immediately above them, so the
      next change to the block cannot silently falsify the published doc.
+
+T-VHCIIREM.2 added the `syntax` disclosure and its guards:
+  7. Every block names which of XRechnung's TWO official XML syntaxes its
+     `location`/`fix` address is written in, in BOTH languages, and the claim is
+     DERIVED per call from the entry's own `provenance.source` — asserted here
+     against the catalog rather than against a list of ids, so a `report.py`
+     that hard-codes rule ids cannot pass.
+  8. The four honest cases are each exercised on a real catalog entry, and the
+     CII side is cross-checked against `cii_locations.cii_address` /
+     `coverage_summary`, so a second, drifting copy of the path mapping in
+     `report.py` would fail.
 """
 
 import os
@@ -42,7 +53,9 @@ sys.path.insert(0, HERE)
 
 from einvoice.remediation import load_catalog  # noqa: E402
 from einvoice.report import (  # noqa: E402
-    EXIT_OK, EXIT_FAIL, EXIT_USAGE, format_explain, rule_page_url)
+    EXIT_OK, EXIT_FAIL, EXIT_USAGE, format_explain, rule_page_url,
+    _address_syntax, _SYNTAX_SHORT)
+from einvoice import cii_locations  # noqa: E402
 
 KNOWN = "BR-DE-15"
 #: A rule whose German is a project translation rather than official KoSIT
@@ -276,6 +289,151 @@ class QuickstartTranscriptsAreReal(unittest.TestCase):
         with open(QUICKSTART, encoding="utf-8") as fh:
             text = fh.read()
         self.assertGreaterEqual(text.count(rule_page_url(KNOWN)), 2)
+
+
+#: A rule whose provenance is `xrechnung-cii`: its `location_hint` really is a
+#: CII path, so calling it UBL would be exactly the defect T-VHCIIREM.2 closes.
+#: Only 2 of the 297 catalog entries are in this population.
+CII_RULE = "BR-DEX-15"
+#: The one catalog entry whose hint carries NO namespace prefix
+#: (`//*[not(*) and not(normalize-space())]`), so it reads the same in both
+#: syntaxes and neither label would be true of it.
+NEUTRAL_RULE = "PEPPOL-EN16931-R008"
+#: A UBL rule the CII map cannot translate: the disclosure must degrade to the
+#: business terms rather than invent a `ram:` path.
+TERMS_RULE = "BR-CO-16"
+
+
+class SyntaxDisclosureIsPrinted(unittest.TestCase):
+    """The `--explain` block must say which syntax its address is in."""
+
+    def _block(self, rule, lang="en"):
+        args = ["--explain", rule]
+        if lang == "de":
+            args.append("--lang=de")
+        rc, out, err = run_cli(args)
+        self.assertEqual(rc, EXIT_OK, err)
+        return out
+
+    def _syntax_line(self, block):
+        hits = [ln for ln in block.splitlines()
+                if ln.startswith("  syntax   : ")]
+        self.assertEqual(len(hits), 1, block)
+        return hits[0][len("  syntax   : "):]
+
+    def test_a_ubl_rule_says_ubl_in_both_languages(self):
+        for lang in ("en", "de"):
+            line = self._syntax_line(self._block(KNOWN_DE, lang))
+            self.assertIn(_SYNTAX_SHORT["ubl"], line)
+            self.assertIn(_SYNTAX_SHORT["cii"], line)
+        # The value is rendered in the block's own language, like `german`.
+        self.assertIn("Adressen", self._syntax_line(self._block(KNOWN_DE, "de")))
+        self.assertIn("addresses", self._syntax_line(self._block(KNOWN_DE)))
+
+    def test_the_location_value_carries_the_same_label(self):
+        # Same words the generated rule pages head the field with, and the same
+        # derivation, so the tag and the sentence cannot disagree.
+        for lang, tmpl in (("en", "(%s path)"), ("de", "(%s-Pfad)")):
+            block = self._block(KNOWN_DE, lang)
+            loc = [ln for ln in block.splitlines()
+                   if ln.startswith("  location : ")][0]
+            self.assertTrue(loc.endswith(tmpl % _SYNTAX_SHORT["ubl"]), loc)
+
+    def test_a_cii_provenance_rule_is_not_called_ubl(self):
+        for lang in ("en", "de"):
+            line = self._syntax_line(self._block(CII_RULE, lang))
+            self.assertIn(_SYNTAX_SHORT["cii"], line)
+            self.assertNotIn(_SYNTAX_SHORT["ubl"], line)
+
+    def test_an_unprefixed_address_claims_neither_syntax(self):
+        block = self._block(NEUTRAL_RULE)
+        line = self._syntax_line(block)
+        self.assertIn("no namespace prefix", line)
+        # ... and the location value stays bare: no label would be true.
+        loc = [ln for ln in block.splitlines()
+               if ln.startswith("  location : ")][0]
+        self.assertNotIn("path)", loc)
+
+    def test_an_untranslatable_ubl_rule_degrades_to_business_terms(self):
+        entry = load_catalog()[TERMS_RULE]
+        line = self._syntax_line(self._block(TERMS_RULE))
+        self.assertIn("no %s path for this rule is published here"
+                      % _SYNTAX_SHORT["cii"], line)
+        self.assertIn(", ".join(entry["bt_bg"]), line)
+        # No invented CII path anywhere in the sentence.
+        self.assertNotIn("ram:", line)
+
+    def test_alignment_and_field_count_are_unchanged_otherwise(self):
+        en = self._block(KNOWN).splitlines()
+        cols = set(ln.index(":") for ln in en if ln.startswith("  "))
+        self.assertEqual(len(cols), 1, en)
+        # The disclosure sits with the other provenance-derived facts, and the
+        # two onward-route lines still close the block.
+        labels = [ln[2:11].strip() for ln in en if ln.startswith("  ")]
+        self.assertEqual(labels[-3:], ["assert", "rule page", "in German"])
+        # The disclosure is a provenance-derived fact, so it sits directly
+        # under `source`; nothing above it moved.
+        self.assertEqual(labels.index("syntax"), labels.index("source") + 1)
+        self.assertEqual(labels[:6], ["requires", "BT/BG", "location", "fix",
+                                      "severity", "source"])
+
+
+class SyntaxDisclosureIsDerivedNotHardcoded(unittest.TestCase):
+    """It must come from the catalog, not from a list of ids in report.py."""
+
+    def test_report_py_holds_no_rule_id_table(self):
+        # A second copy of the 297 ids in report.py is the failure mode this
+        # guards: the catalog is the single source of this fact.
+        with open(os.path.join(HERE, "einvoice", "report.py"),
+                  encoding="utf-8") as fh:
+            src = fh.read()
+        ids = set(re.findall(r"BR-[A-Z0-9-]+", src))
+        self.assertLessEqual(len(ids), 8, sorted(ids))
+
+    def test_every_catalog_entry_gets_the_syntax_its_provenance_names(self):
+        catalog = load_catalog()
+        self.assertEqual(len(catalog), 297)
+        seen = {"ubl": 0, "cii": 0, "": 0}
+        for rid, entry in catalog.items():
+            hint = entry.get("location_hint") or ""
+            source = (entry.get("provenance") or {}).get("source") or ""
+            got = _address_syntax(source, hint)
+            seen[got] += 1
+            if got == "cii":
+                self.assertTrue(source.endswith("-cii"), rid)
+                self.assertFalse(cii_locations.is_ubl_shaped(hint), rid)
+            elif got == "ubl":
+                self.assertTrue(source.endswith("-ubl"), rid)
+                self.assertTrue(cii_locations.is_ubl_shaped(hint), rid)
+            else:
+                # The only honest "" case: an address with no prefix at all.
+                self.assertFalse(cii_locations.is_ubl_shaped(hint), rid)
+        # Derived counts, not typed in: 2 CII-provenance rules and 1 prefixless
+        # hint today. If the catalog changes, this test re-measures with it.
+        self.assertEqual(seen["cii"],
+                         sum(1 for e in catalog.values()
+                             if (e.get("provenance") or {}).get("source")
+                             == "xrechnung-cii"))
+        self.assertEqual(seen["ubl"] + seen["cii"] + seen[""], len(catalog))
+        self.assertGreater(seen["ubl"], 250)
+
+    def test_the_cii_address_shown_is_the_one_cii_locations_publishes(self):
+        # No duplicate mapping in report.py: whatever the line shows for a
+        # translatable rule is byte-identical to what a real CII run publishes
+        # as the finding's `location`, and the population sizes match
+        # cii_locations.coverage_summary().
+        catalog = load_catalog()
+        cover = cii_locations.coverage_summary(catalog)
+        shown = 0
+        for rid in ("BR-01", KNOWN, KNOWN_DE):
+            hint = catalog[rid]["location_hint"]
+            addr = cii_locations.cii_address(hint, rid, catalog)
+            block = format_explain(rid)
+            self.assertIn("`%s`" % addr, block, rid)
+            shown += 1
+        self.assertEqual(shown, 3)
+        self.assertEqual(cover["mapped"] + cover["already_cii"],
+                         cover["cii_address"])
 
 
 if __name__ == "__main__":

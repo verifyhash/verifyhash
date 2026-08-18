@@ -414,6 +414,52 @@ class ExplainLang(unittest.TestCase):
         # Language-independent facts are untouched.
         self.assertIn("  severity : %s" % entry["severity"], cap.out)
 
+    def test_the_syntax_disclosure_is_german_in_the_german_block(self):
+        """T-VHCIIREM.2: the new `syntax` line obeys the block's language.
+
+        The disclosure names an XML syntax, and naming one in English to a
+        reader who asked for German would reintroduce exactly the "you are on
+        your own" gap the line exists to close. The two standard NAMES stay
+        untranslated (they are proper names, and the generated rule pages spell
+        them the same way) — everything around them must be German, with no
+        English-fallback marker.
+        """
+        from einvoice.report import _SYNTAX_SHORT, _CHROME_FALLBACK_SUFFIX
+        with _Capture(["--explain", KOSIT_RULE, "--lang=de"]) as cap:
+            pass
+        self.assertEqual(cap.rc, EXIT_OK)
+        line = [ln for ln in cap.out.splitlines()
+                if ln.startswith("  syntax   : ")]
+        self.assertEqual(len(line), 1, cap.out)
+        value = line[0][len("  syntax   : "):]
+        self.assertIn(_SYNTAX_SHORT["ubl"], value)
+        self.assertNotIn(_CHROME_FALLBACK_SUFFIX, value)
+        # German grammar around the standard names, not the English sentence.
+        self.assertIn("Die Adressen in \u201elocation\u201c und \u201efix\u201c", value)
+        for english_only in ("the location and fix addresses",
+                             "is published here", "look for the business"):
+            self.assertNotIn(english_only, value)
+        # ...and the English block really does say it in English.
+        with _Capture(["--explain", KOSIT_RULE]) as cap_en:
+            pass
+        self.assertIn("the location and fix addresses above", cap_en.out)
+        self.assertNotIn("Die Adressen", cap_en.out)
+
+    def test_the_location_value_labels_its_syntax_in_each_language(self):
+        from einvoice.report import _SYNTAX_SHORT
+        for args, tail in ((["--explain", KOSIT_RULE],
+                            "(%s path)" % _SYNTAX_SHORT["ubl"]),
+                           (["--explain", KOSIT_RULE, "--lang=de"],
+                            "(%s-Pfad)" % _SYNTAX_SHORT["ubl"])):
+            with _Capture(args) as cap:
+                pass
+            self.assertEqual(cap.rc, EXIT_OK)
+            loc = [ln for ln in cap.out.splitlines()
+                   if ln.startswith("  location : ")][0]
+            self.assertTrue(loc.endswith(tail), (args, loc))
+            # The address itself is untouched — only a label was appended.
+            self.assertIn(CATALOG[KOSIT_RULE]["location_hint"], loc)
+
     def test_de_on_a_translated_rule_says_so_and_keeps_requires_english(self):
         entry = CATALOG[TRANSLATED_RULE]
         self.assertEqual(entry.get("de_source"), "translation")

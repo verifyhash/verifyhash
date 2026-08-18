@@ -148,10 +148,11 @@ BR-DE-2  Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
 
   requires : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
   BT/BG    : BG-6
-  location : /ubl:Invoice/cac:AccountingSupplierParty
+  location : /ubl:Invoice/cac:AccountingSupplierParty (UBL-2.1-Pfad)
   fix      : Ergänzen Sie das erforderliche Element bei `/ubl:Invoice/cac:AccountingSupplierParty`: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
   severity : fatal
   source   : xrechnung-ubl (Schematron)
+  syntax   : Die Adressen in „location“ und „fix“ sind UBL-2.1-Pfade; in UN/CEFACT-CII (ZUGFeRD/Factur-X) adressiert dieselbe Regel `rsm:SupplyChainTradeTransaction/ram:ApplicableHeaderTradeAgreement/ram:SellerTradeParty`
   german   : Titel/„requires“ = amtlicher KoSIT-XRechnung-Text aus <sch:assert> (wortgleich übernommen); „fix“ = Übersetzung dieses Projekts
   assert   : Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
   rule page: https://verifyhash.com/einvoice/rules/BR-DE-2/
@@ -159,20 +160,35 @@ BR-DE-2  Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
 
 Der Aufruf liest keine Rechnung und prüft nichts: er schlägt ausschließlich im
 mitgelieferten Katalog nach, läuft deshalb offline und aus jedem Verzeichnis und
-endet mit `0`, wenn die ID katalogisiert ist. Lesen Sie die zehn Zeilen so:
+endet mit `0`, wenn die ID katalogisiert ist. Lesen Sie die elf Zeilen so:
 `location` ist die Stelle, an der Sie im Dokument nachsehen, `fix` die konkrete
 Änderung, `BT/BG` sind die EN-16931-Geschäftsbegriffe (in der Norm und im
 Feld-Mapping Ihres ERP suchbar), `assert` ist der normative Originalsatz aus dem
 KoSIT-Schematron und `rule page` dieselbe Regel als Webseite.
 
+Die `syntax`-Zeile beantwortet die Frage, die `location` bisher offen ließ:
+XRechnung hat **zwei** zulässige XML-Syntaxen, und die Adresse oben existiert
+nur in einer davon. Bei `BR-DE-2` ist es ein UBL-2.1-Pfad — halten Sie eine
+ZUGFeRD- oder Factur-X-Datei (UN/CEFACT-CII) in der Hand, kann Ihr Dokument
+`/ubl:Invoice/cac:AccountingSupplierParty` gar nicht enthalten, und die Zeile
+nennt Ihnen stattdessen die CII-Adresse. Sie wird je Regel aus deren eigener
+Schematron-Herkunft abgeleitet; wo dieses Projekt keinen **belegten** CII-Pfad
+hat, sagt es das und nennt die Geschäftsbegriffe, statt eine Adresse zu
+erfinden. Bei 2 der 297 katalogisierten Regeln (`BR-DEX-15`, `BR-TMP-3`) ist es
+umgekehrt: dort ist `location` selbst ein CII-Pfad, und auch das steht da.
+
 Ehrlich zur Version: Der Block oben stammt aus einem Lauf gegen den
-Repository-Stand. Die derzeit veröffentlichte Version 0.2.9 gibt neun dieser
-zehn Zeilen zeichengleich aus — nur die `german`-Zeile, die die Herkunft der
-Texte erklärt, druckt 0.2.9 noch auf Englisch (`title/requires = official KoSIT
-XRechnung <sch:assert> text (verbatim); fix = project translation`); der hier
-gezeigte deutsche Wortlaut genau dieser einen Zeile ist der, den die nächste
-veröffentlichte Version ausgibt. Beide Fassungen sagen dasselbe, und Regel-ID,
-Feldwerte, `rule page` und Exit-Code sind schon in 0.2.9 exakt die gezeigten.
+Repository-Stand. Die derzeit veröffentlichte Version 0.2.9 gibt acht dieser
+elf Zeilen zeichengleich aus; drei weichen ab. Die `syntax`-Zeile druckt 0.2.9
+noch gar nicht. Bei `location` druckt sie nur den nackten Pfad, ohne die
+`(UBL-2.1-Pfad)`-Kennzeichnung dahinter. Und die `german`-Zeile, die die
+Herkunft der Texte erklärt, druckt sie noch auf Englisch (`title/requires =
+official KoSIT XRechnung <sch:assert> text (verbatim); fix = project
+translation`); der hier gezeigte deutsche Wortlaut genau dieser einen Zeile ist
+der, den die nächste veröffentlichte Version ausgibt. Inhaltlich sagen beide
+Fassungen dasselbe — Regel-ID, Feldwerte, `rule page` und Exit-Code sind schon
+in 0.2.9 exakt die gezeigten; neu ist nur, dass dieser Build Ihnen dazusagt, in
+welcher der beiden Syntaxen die Adressen stehen.
 
 Was hier amtlich ist und was nicht: Das mitgelieferte deutsche Regelwerk ist das
 KoSIT-XRechnung-Schematron **2.5.0**, das der CIUS **XRechnung 3.0.2**

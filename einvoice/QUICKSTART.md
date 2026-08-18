@@ -760,6 +760,9 @@ the CustomizationID notice on stderr:
 
 ```sh
 $ einvoice validate xr-01.01a_ubl.xml
+```
+
+```text
 note: document declares CustomizationID urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0, which is the XRechnung CIUS, but this run graded it under profile en16931 — the BR-DE-* rules the document itself asks for were NOT applied, so a pass here does not mean the document is XRechnung-conformant; re-run with --profile xrechnung to check the rule set it declares
 PASS: xr-01.01a_ubl.xml (all implemented fatal rules, profile=en16931)
 Syntax-binding warnings: 0
@@ -772,6 +775,9 @@ rule set it declares:
 ```sh
 $ printf 'profile = "xrechnung"\n' > .einvoice.toml
 $ einvoice validate xr-01.01a_ubl.xml
+```
+
+```text
 PASS: xr-01.01a_ubl.xml (all implemented fatal rules, profile=xrechnung) — 1 non-fatal warning(s) reported
   non-fatal findings (advisory — verdict stays PASS; only --fail-on gates on them):
     [information] BR-DE-TMP-32: The invoice should state the delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing period', or BG-26 'Invoice line period' on every line.

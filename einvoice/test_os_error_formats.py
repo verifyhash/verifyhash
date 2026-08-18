@@ -4,10 +4,14 @@
 
 T-VHOSERR.1 (test_os_errors.py) pinned the HUMAN-output discipline of the
 ``python3 -m einvoice validate|receipt`` paths for OS-level input errors.
-This file pins the MACHINE-FORMAT interaction on the surface that actually
-exposes ``--format``: ``python3 -m einvoice.report <file> --format <fmt>``
-(the ``einvoice validate`` subcommand exposes NO ``--format`` flag — that
-non-surface is pinned by a guard test below so it cannot grow one silently).
+This file pins the MACHINE-FORMAT interaction on BOTH surfaces that expose
+``--format``: ``python3 -m einvoice.report <file> --format <fmt>``, and —
+since T-VHERG.4 grew the flag on cli.py — ``einvoice validate --format
+<fmt> <file>`` too. The class near the bottom of this file carries that
+history in full: the guard that once pinned ``validate`` as a NON-surface
+was extended, not relaxed, when the console script started serving all nine
+registry formats, and it now asserts the same empty-stdout / one-diagnostic
+rule there.
 
 THE MEASURED MATRIX THIS PINS (measured live 2026-07-17, BEFORE the one fix,
 by driving ``python3 -m einvoice.report --format <F> <bad-input>`` for every

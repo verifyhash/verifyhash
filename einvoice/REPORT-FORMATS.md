@@ -256,10 +256,32 @@ Per input class:
 Honest limit: the diagnostic is plain text on stderr, not a machine
 document — a CI step that wants a parseable failure artifact for a missing
 or unreadable input must branch on the exit code, not parse stdout (which
-is deliberately empty in every OS-error case). Note that `einvoice
-validate` itself exposes **no** `--format` flag (machine formats live on
-`python3 -m einvoice.report`); passing one is a usage error (exit `2`,
-empty stdout) — also pinned by `test_os_error_formats.py`.
+is deliberately empty in every OS-error case). Do **not** read that as a
+missing flag: `einvoice validate` accepts `--format` for all nine registry
+formats, so the whole machine-report surface is reachable from the console
+script in one line — `einvoice validate --format sarif invoice.xml` — with
+no `python3 -m` prefix. Measured against the **published wheel 0.2.9** in a
+clean venv on **2026-08-18**: `einvoice validate --help` prints
+`[--format=<fmt>]` (as does `python3 -m einvoice validate --help`), and
+driving all nine formats over a not-well-formed XML stub yields a real
+document on stdout for eight of them — `json` 149 B, `junit` 376, `sarif`
+689, `gitlab` 290, `github` 103, `azure` 130, `html` 4,465, `badge` 97 —
+plus `text`'s deliberate 0-byte stdout with 280 B of stderr, every one
+exiting `3`. Not one is a usage error. Both spellings of the flag are
+pinned by `test_os_error_formats.py`.
+
+What *is* still true, and the only honest reason to reach for `python3 -m
+einvoice.report` instead of the console script: **the two entry points
+default to different profiles.** On the same wheel 0.2.9 and the same file,
+`einvoice validate --format json examples/01-missing-fields/broken.xml`
+validates under `en16931`, reports `"valid": true` and exits `0`, while
+`python3 -m einvoice.report --format json examples/01-missing-fields/broken.xml`
+validates under `xrechnung`, reports `"profile":"xrechnung"` with
+`"fatal_count":2` (BR-DE-2, BR-DE-15) and exits `1`. Same input, same
+install, opposite verdict — so in CI pass `--profile` explicitly on
+whichever entry point you pick and the divergence stops mattering. (The
+narrower JSON *shape* of the console script's own document is the separate
+issue documented in "Which entry point emits the versioned document" above.)
 
 ## Unsupported PDF container
 

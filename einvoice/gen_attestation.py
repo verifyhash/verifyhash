@@ -121,6 +121,13 @@ EXEMPT = {
         "per-example demo validation report (illustrative output of the "
         "validator); the tool's conformance CLAIM is bound above"
     ),
+    "examples/*/report.*.json": (
+        "per-example demo validation report for one profile of a "
+        "profile-contrast example (the same committed input graded under "
+        "en16931 and xrechnung); illustrative like report.json above and "
+        "regenerable from committed inputs; the tool's conformance CLAIM is "
+        "bound above"
+    ),
     "www/index.html": "static reference-site page, not a machine trust claim",
     "www/robots.txt": "static site crawler directive, not a trust claim",
     "www/sitemap.xml": "static site URL index, not a trust claim",

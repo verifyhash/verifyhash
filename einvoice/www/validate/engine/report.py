@@ -2594,6 +2594,22 @@ def build_azure(report):
     return "".join(line + "\n" for line in lines)
 
 
+#: Display name for each validation profile, as the badge's ``label`` names it.
+#: THE ONE table in this package that maps a profile id to human wording, and it
+#: exists because the badge is the only surface where the graded standard has to
+#: be spelled out for a stranger. The spellings are the ones the rest of the
+#: product already uses in prose ("EN 16931", "the XRechnung CIUS") — a badge
+#: that invents a third spelling would be a new inconsistency, not a fix.
+#: ``en16931`` doubles as the fallback for an unrecognised profile: the base
+#: standard is the honest floor, and every profile here is a CIUS *on top of*
+#: it. Keys must cover :data:`einvoice.validate.PROFILES` (pinned by
+#: ``test_report_badge.py``), so a profile added later cannot ship a bare id.
+_BADGE_PROFILE_LABELS = {
+    "en16931": "EN 16931",
+    "xrechnung": "XRechnung",
+}
+
+
 def build_badge(report):
     """Project a report dict (from :func:`build_report`) into a shields.io
     ENDPOINT-badge JSON dict.
@@ -2612,7 +2628,15 @@ def build_badge(report):
     derived from the report exactly as the other formats derive theirs:
     ``fatal_count`` / ``warning_count`` (and the not-well-formed ``error`` flag).
 
-    Exact mapping (label is always ``"EN 16931"`` — the conformance target):
+    The ``label`` names the standard that ACTUALLY graded the run: it is looked
+    up in :data:`_BADGE_PROFILE_LABELS` from ``report["profile"]`` — the same
+    report key :func:`build_junit` and the HTML renderer already read — so a
+    document graded under the German CIUS says ``"XRechnung"`` and one graded
+    under the base standard says ``"EN 16931"``. An unrecognised (or absent)
+    profile falls back to the base-standard name rather than leaking a bare
+    profile id onto a public README.
+
+    Exact mapping (of the message/colour state):
       * not-well-formed input (``report`` carries an ``error``) ->
         ``message = "not well-formed"``, ``color = "red"`` (mirrors the
         non-zero JSON/SARIF/JUnit not-well-formed contract);
@@ -2631,7 +2655,8 @@ def build_badge(report):
     :param report: a dict as returned by :func:`build_report`.
     :returns: a shields.io endpoint-badge document as a ``dict``.
     """
-    label = "EN 16931"
+    label = _BADGE_PROFILE_LABELS.get(report.get("profile", ""),
+                                      _BADGE_PROFILE_LABELS["en16931"])
     if report.get("error"):
         message = "not well-formed"
         color = "red"

@@ -454,13 +454,23 @@ The emitted object is the documented endpoint minimum — only these four keys
 ```json
 {
   "schemaVersion": 1,
-  "label": "EN 16931",
+  "label": "XRechnung",
   "message": "conformant",
   "color": "brightgreen"
 }
 ```
 
-State mapping (label is always `"EN 16931"`, the conformance target):
+The `label` names **the standard the run was actually graded under**, taken from
+the report's `profile`: `--profile xrechnung` (the `python3 -m einvoice.report`
+default) labels the badge `"XRechnung"`, `--profile en16931` (the `einvoice
+validate` console-script default) labels it `"EN 16931"`. That matters because
+the XRechnung CIUS adds the `BR-DE-*` / `BR-DEX-*` rules on top of EN 16931, so
+a badge that said `"EN 16931"` after a CIUS run both named the wrong standard
+and hid the stricter grading it passed. An unrecognised profile falls back to
+`"EN 16931"` — the base standard every profile is a CIUS on top of — rather
+than putting a bare profile id on a public README.
+
+State mapping (message and color; unchanged by the profile in effect):
 
 - **zero fatal, zero warning** → `message` `"conformant"`, `color`
   `"brightgreen"`.
@@ -491,7 +501,7 @@ python3 -m einvoice.report --profile xrechnung --format badge invoice.xml > badg
 ```
 
 ```markdown
-![EN 16931 conformance](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/BRANCH/badge.json)
+![XRechnung conformance](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/BRANCH/badge.json)
 ```
 
 ## HTML output (`--format html`)

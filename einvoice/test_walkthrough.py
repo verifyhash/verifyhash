@@ -239,6 +239,16 @@ class WalkthroughTest(unittest.TestCase):
         # Strip the inline ld+json structured-data block (see _LD_RE) before the
         # scan, exactly as test_site.py does for every rule/sales page.
         scan_no_ld = _LD_RE.sub(" ", scan)
+        # PIN MOVED (T-VHOUT2.1): step 2 now shows the engine's REAL stdout for
+        # broken.xml, and one line of that stdout — `rule page:  <url>` — is an
+        # absolute URL the CHECKER PRINTS AS TEXT inside a <pre>; the page never
+        # fetches it, so it is the same category as the canonical/og:url strips
+        # above, not a network reference. The strip is EXACT-MATCH on the whole
+        # printed line (engine spelling, two spaces after the colon), so the
+        # same URL inside an href/src — or any other origin — still trips the
+        # scan below. Kept to the ONE rule id the transcript actually prints.
+        scan_no_ld = scan_no_ld.replace(
+            "rule page:  https://verifyhash.com/einvoice/rules/BR-DE-2/", " ")
         # No external CSS/JS/CDN/font/network references remain.
         self.assertNotRegex(
             scan_no_ld,

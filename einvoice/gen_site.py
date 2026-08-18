@@ -4957,9 +4957,74 @@ def render_walkthrough(catalog):
     w("<h2>2. Run the checker (this is your CI gate)</h2>")
     w("<p>Point the console script at the invoice (paths relative to the "
       "<code>einvoice/</code> directory of the repository checkout). In a CI "
-      "pipeline this is the command whose non-zero exit fails the build:</p>")
+      "pipeline this is the command whose non-zero exit fails the build "
+      "&mdash; and this is the verdict it prints back:</p>")
     w("<pre>$ einvoice validate --profile xrechnung %s/broken.xml</pre>"
       % _h(EX_REL))
+    # T-VHOUT2.1 — SHOW THE VERDICT, DO NOT DESCRIBE IT.
+    #
+    # This step used to open with the command and then spend a 60+ word
+    # paragraph narrating output it never printed ("prints a human verdict:
+    # FAIL: with the first fatal rule id, ... then two lookup lines ..."). The
+    # page carried 7 <pre> blocks and ZERO transcripts, so a reader who ran
+    # step 2 in their own shell had nothing to compare their screen against.
+    # The defect is the RATIO, so the narrating sentences are DELETED below
+    # rather than kept alongside the block — and NO new `$ einvoice` command
+    # block is added, because commands already outnumbered outputs here.
+    #
+    # PROVENANCE — nothing in the block is hand-typed. It is lifted verbatim
+    # from QUICKSTART.md's "Broken fixture -> non-zero exit code, naming the
+    # rule" section (the identical block also stands in QUICKSTART.de.md,
+    # which test_install_command_drift.py pins byte-identical to the English
+    # source). Both files are registered in test_docs_example_output.py — with
+    # the "fail" pin — which RE-DERIVES the block by running the shipped
+    # engine (`validate --profile xrechnung
+    # examples/01-missing-fields/broken.xml`) and byte-comparing stdout, so
+    # this transcript cannot drift from the product without a registered gate
+    # going red. It is also the SAME FILE this page's step 1 shows and its
+    # step 2 command names (EX_REL/broken.xml), so command and answer match.
+    #
+    # No escaping is applied because none is needed: the donor bytes contain
+    # no <, > or & (asserted when the literal was generated). Wrapped across
+    # source lines only for readability — the rendered bytes are the donor's.
+    w("<pre>"
+      "FAIL: examples/01-missing-fields/broken.xml\n"
+      "  BR-DE-2: The group 'SELLER CONTACT' (BG-6) must be transmitted.\n"
+      "  offending element: cac:AccountingSupplierParty/cac:Party/cac:Contact"
+      " (insertion point examples/01-missing-fields/broken.xml:28)\n"
+      "  how to fix: einvoice --explain BR-DE-2\n"
+      "  rule page:  https://verifyhash.com/einvoice/rules/BR-DE-2/\n"
+      "  3 finding(s) total: 2 fatal, 1 non-fatal (--format json carries "
+      "every field of each)\n"
+      "  also violated:\n"
+      "    [fatal] BR-DE-15: The element 'Buyer reference' (BT-10) must be "
+      "transmitted.\n"
+      "    [information] BR-DE-TMP-32: The invoice should state the "
+      "delivery/service date: BT-72 'Actual delivery date', BG-14 'Invoicing "
+      "period', or BG-26 'Invoice line period' on every line.\n"
+      "Syntax-binding warnings: 0"
+      "</pre>")
+    w("<p><strong>That is real output, not a mock-up.</strong> Every byte of "
+      "it is lifted character-for-character from <code>QUICKSTART.md</code> "
+      "in the repository, where the build gate "
+      "<code>test_docs_example_output.py</code> re-runs the engine on this "
+      "same file and byte-compares its stdout against the block &mdash; so "
+      "the transcript cannot drift away from what the tool does without a "
+      "registered test going red. It was produced by a checkout at "
+      "<strong>einvoice&nbsp;%s</strong>. This site and the PyPI wheel "
+      "publish on separate schedules, so the build <code>pip install</code> "
+      "hands you can be older than the one above: on 2026-08-18 the newest "
+      "release on PyPI was 0.2.9. Run <code>einvoice --version</code> against "
+      "your own install before assuming these bytes reproduce exactly.</p>"
+      % _h(_ENGINE_VERSION))
+    w("<p>The <code>rule page:</code> line is a real URL, not decoration: it "
+      'resolves to <a href="../rules/BR-DE-2/index.html">the BR-DE-2 page</a> '
+      "on this site, and the <code>BR-DE-15</code> named under "
+      "<code>also violated:</code> has "
+      '<a href="../rules/BR-DE-15/index.html">one as well</a>. Honest limit: '
+      "that line is printed only for rules the shipped remediation catalogue "
+      "covers, while <code>how to fix: einvoice --explain &lt;id&gt;</code> "
+      "works offline for any rule id the run hands back.</p>")
     w("<p>Saved the block from step 1 under a name of your own instead? Then "
       "point the same command at that name — everything after the flags is "
       "just a path, so this is the whole command a pip-install reader "
@@ -4968,14 +5033,9 @@ def render_walkthrough(catalog):
     w("<p><code>--profile xrechnung</code> is not optional here: the console "
       "script defaults to <code>--profile en16931</code> (the European core "
       "rule set), and under that profile this file <em>passes</em> — both "
-      "missing fields are German <code>BR-DE-*</code> requirements. The "
-      "command exits <strong>1</strong> and prints a human verdict: "
-      "<code>FAIL:</code> with the <em>first</em> fatal rule id, its message "
-      "and its offending element, then two lookup lines &mdash; "
-      "<code>how to fix: einvoice --explain BR-DE-2</code> and the "
-      "<code>rule page:</code> URL for that same rule on this site. Both are "
-      "built from the rule the run actually hit, and the page line appears "
-      "only for rules the shipped remediation catalogue covers. For the whole "
+      "missing fields are German <code>BR-DE-*</code> requirements. The run "
+      "above exits <strong>1</strong> &mdash; that integer, not the summary "
+      "text, is the contract a CI gate should read. For the whole "
       "finding list — what CI wants to archive — ask for JSON:</p>")
     w("<pre>$ einvoice validate --profile xrechnung --format json "
       "%s/broken.xml</pre>" % _h(EX_REL))

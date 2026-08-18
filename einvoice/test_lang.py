@@ -42,7 +42,9 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -81,6 +83,12 @@ BR_DE_FIXTURE = os.path.join(HERE, "corpus", "vendored", "valid",
 # path is exercised through a genuine core-rule fatal instead.)
 FALLBACK_FIXTURE = os.path.join(HERE, "fixtures",
                                 "creditnote-invalid-typecode_ubl.xml")
+# The invoice the batch --lang matrix below copies into a temp directory: under
+# the xrechnung profile it fires BR-DE-2, BR-DE-15 and BR-DE-TMP-32, all three
+# of which carry official KoSIT German, so a batch run over it can tell "German
+# rendered" from "German silently dropped" on the text format.
+BATCH_DE_FIXTURE = os.path.join(HERE, "examples", "01-missing-fields",
+                                "broken.xml")
 
 
 def _extract_assert_text(sch_path, assert_id):
@@ -481,10 +489,55 @@ class ExplainLang(unittest.TestCase):
         self.assertEqual(len(batch_line), 1)
         self.assertIn("--lang", batch_line[0])
         # ...and the flag genuinely works there (banner must not outrun code).
-        with _Capture(["validate-batch", os.path.join(HERE, "fixtures"),
-                       "--lang=de", "--quiet"]) as cap:
-            pass
-        self.assertNotEqual(cap.rc, EXIT_USAGE)
+        #
+        # T-VHLBATCH.1: this assertion used to be `assertNotEqual(rc,
+        # EXIT_USAGE)` on a `--quiet` run — i.e. it proved only that the flag
+        # did not ERROR, while `--quiet` suppressed the very text the flag was
+        # supposed to translate. MEASURED at f958dd4 (einvoice 0.2.10): over a
+        # directory of two copies of examples/01-missing-fields/broken.xml,
+        # `validate-batch --profile xrechnung --format text` emitted the same
+        # 1298 bytes under --lang en and --lang de, and this test was green.
+        # So it now drives the real matrix, WITHOUT --quiet.
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name in ("a.xml", "b.xml"):
+            shutil.copyfile(BATCH_DE_FIXTURE, os.path.join(tmp, name))
+
+        # {text, json, junit} x {en, de}. One drive per cell, nothing reused.
+        out, rc = {}, {}
+        for fmt in ("text", "json", "junit"):
+            for lang in ("en", "de"):
+                with _Capture(["validate-batch", tmp, "--profile", "xrechnung",
+                               "--format", fmt, "--lang", lang]) as cap:
+                    pass
+                out[(fmt, lang)], rc[(fmt, lang)] = cap.out, cap.rc
+
+        # The flag still must not be a usage error, on any cell.
+        for key, code in rc.items():
+            self.assertNotEqual(code, EXIT_USAGE, key)
+        # No verdict moves: same exit code in both languages, and the fixture
+        # really does fail, so a silently-passing batch cannot fake this test.
+        for fmt in ("text", "json", "junit"):
+            self.assertEqual(rc[(fmt, "en")], rc[(fmt, "de")], fmt)
+            self.assertEqual(rc[(fmt, "en")], 1, fmt)
+        # The HUMAN format is the one that must move...
+        self.assertNotEqual(out[("text", "en")], out[("text", "de")])
+        # ...and it must move into REAL German, not merely differ.
+        self.assertIn("muss übermittelt werden", out[("text", "de")])
+        self.assertNotIn("muss übermittelt werden", out[("text", "en")])
+        # ...while the MACHINE formats stay byte-identical in both languages
+        # (their consumers key on the rule id, and --baseline diffs the json on
+        # a key that includes the message — see LANGUAGE_NEUTRAL_FORMATS).
+        for fmt in ("json", "junit"):
+            self.assertEqual(out[(fmt, "en")], out[(fmt, "de")], fmt)
+        # Nothing but the message moved in the text: the language-independent
+        # facts are present, unchanged and equally counted in both renderings.
+        for token in ("BR-DE-2", "[fatal]", "FAIL  ",
+                      "2 files: 0 passed, 2 failed",
+                      "Explain any rule above: einvoice --explain BR-DE-2"):
+            self.assertEqual(out[("text", "en")].count(token),
+                             out[("text", "de")].count(token), token)
+
         explain_line = [ln for ln in CLI_USAGE.splitlines()
                         if "--explain" in ln]
         self.assertEqual(len(explain_line), 1)

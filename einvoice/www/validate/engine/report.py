@@ -1090,7 +1090,7 @@ def _batch_truncation_sentence(omitted, total):
             % (omitted, total))
 
 
-def _batch_file_finding_lines(report):
+def _batch_file_finding_lines(report, lang="en", catalog=None):
     """The indented finding block under ONE file's status line.
 
     Same shape as the single-file human report after T-VHFULL.1: an explicit
@@ -1101,6 +1101,15 @@ def _batch_file_finding_lines(report):
     findings DOES get one — examples/01-missing-fields/fixed.xml is conformant
     yet still reports BR-DE-TMP-32, and hiding that was half the reason the
     batch summary was unusable for triage.
+
+    ``lang`` (keyword-defaulted, so every existing one-argument call is
+    unchanged to the byte) selects the language of the per-finding MESSAGE
+    only, through the very same :func:`einvoice.remediation.resolve_message`
+    route :func:`build_text` uses on the single-file summary — no second copy
+    of the rule text lives here. ``catalog`` is the already-loaded remediation
+    mapping, threaded in so a batch of 500 files parses it once, not once per
+    file. Severities, rule ids, the counts line and the position suffixes are
+    language-independent facts and never move.
     """
     violations = report.get("violations") or []
     if not violations:
@@ -1120,7 +1129,9 @@ def _batch_file_finding_lines(report):
         # proven error site wins if a hand-edited record claims both.
         lines.append("    [%s] %s: %s%s"
                      % (v.get("severity", ""), v.get("rule", ""),
-                        v.get("message", ""),
+                        resolve_message(v.get("rule", ""),
+                                        v.get("message", ""), lang,
+                                        catalog=catalog),
                         _position_suffix(src, v.get("source_line"))
                         or _insertion_point_suffix(
                             src, v.get("insertion_point_line"))))
@@ -1194,7 +1205,7 @@ def _batch_explain_hint(ordered, rank_lookup):
     return shown[0]
 
 
-def build_batch_text(batch):
+def build_batch_text(batch, lang="en"):
     """Render a batch report as a concise, human-readable text summary.
 
     Per file: a status line (``PASS`` / ``FAIL`` / ``ERROR``) and, when that
@@ -1206,6 +1217,30 @@ def build_batch_text(batch):
 
     Pure projection of the batch dict — no rule logic, no re-aggregation of
     anything the batch engine did not already compute.
+
+    ``lang`` (keyword-defaulted, so every existing one-argument call is
+    unchanged to the byte) selects the language of the per-finding MESSAGE
+    only, resolved through the same
+    :func:`einvoice.remediation.resolve_message` route :func:`build_text`, the
+    HTML report and ``einvoice validate``'s human summary use: the official
+    KoSIT German assert where the rule carries one, the English message
+    otherwise. It is deliberately the ONLY thing ``lang`` moves. The status
+    tokens (``PASS``/``FAIL``/``ERROR``), rule ids, severities, per-file and
+    aggregate counts, the 'most violated rules' block and the ``--explain``
+    hint are language-independent facts and stay byte-identical in every
+    language — as does the whole batch DICT, which is what ``--format json``
+    dumps and what ``render_batch(batch, "junit")`` renders, and which
+    ``--baseline`` diffs on a key that includes the message.
+
+    MEASURED defect the ``lang`` parameter closes (T-VHLBATCH.1, 2026-08-18,
+    einvoice 0.2.10): over a directory of two copies of
+    ``examples/01-missing-fields/broken.xml``,
+    ``validate-batch --profile xrechnung --format text`` emitted the SAME 1298
+    bytes under ``--lang en`` and ``--lang de``, while the single-file
+    ``validate --lang de`` over the very same file printed
+    ``BR-DE-2: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.``
+    The German text existed and was reachable; this one renderer had no
+    parameter to ask for it.
 
     MEASURED defect this closes (T-VHUX2.4, 2026-07-25): over
     ``examples/01-missing-fields`` this printed
@@ -1230,6 +1265,7 @@ def build_batch_text(batch):
         return "einvoice batch: no invoice files found under %s\n" % root
 
     lines = []
+    catalog = _remediation_catalog()  # loaded once, not once per batched file
     for r in batch.get("files", []):
         src = r.get("source", "")
         if r.get("error"):
@@ -1246,7 +1282,7 @@ def build_batch_text(batch):
             tail = (" (%d warning%s)" % (wc, "" if wc == 1 else "s")
                     if wc else "")
             lines.append("PASS  %s  conformant%s" % (src, tail))
-        lines.extend(_batch_file_finding_lines(r))
+        lines.extend(_batch_file_finding_lines(r, lang, catalog=catalog))
 
     failed = batch.get("failed_file_count", 0)
     passed = file_count - failed

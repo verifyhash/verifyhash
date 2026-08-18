@@ -92,8 +92,12 @@ Global flags:
                includes the message, so localising it would score every finding
                as resolved-plus-new on a locale change.
     --lang     language of HUMAN-facing text only: ``en`` (default, unchanged
-               behaviour) or ``de``. Accepted on ``validate``, ``validate-batch``
-               and ``--explain``. Under ``de`` a violated rule that carries an
+               behaviour) or ``de``. Honoured on ``validate``,
+               ``validate-batch`` and ``--explain`` — on ``validate-batch`` it
+               translates the message on each finding line of the ``text``
+               summary, through the same resolver the single-file command uses,
+               and leaves every verdict, count and machine format untouched.
+               Under ``de`` a violated rule that carries an
                OFFICIAL German message (the BR-DE family, whose vendored KoSIT
                XRechnung ``<sch:assert>`` text is German) is shown with that
                verbatim German string; every other rule keeps its English
@@ -1370,7 +1374,7 @@ def _run_validate_baseline(path, baseline_path, profile, format_flag):
 
 
 def _run_validate_batch(rest, profile, as_json, quiet, fail_on="fatal",
-                        fmt="text"):
+                        fmt="text", lang="en"):
     """Drive ``einvoice validate-batch <dir|glob>``.
 
     REUSES the batch engine in :mod:`einvoice.report` verbatim — no aggregation
@@ -1395,7 +1399,10 @@ def _run_validate_batch(rest, profile, as_json, quiet, fail_on="fatal",
     since T-VHUX2.4 names the rule ids behind each file's counts, ranks the most
     violated rules across the run, and points at ``einvoice --explain`` with a
     rule id from this very run — via
-    :func:`einvoice.report.build_batch_text` unless ``--quiet``; with ``--json``
+    :func:`einvoice.report.build_batch_text` — passing the resolved ``lang``, so
+    ``--lang de`` swaps the German assert into each finding line exactly as
+    ``validate --lang de`` does, and NOTHING else moves — unless ``--quiet``;
+    with ``--json``
     emits the aggregate batch dict as ``json.dumps(batch, indent=2)`` (still
     emitted under ``--quiet``). Returns
     :func:`einvoice.report.batch_exit_code` (0 all-pass; 1 if any file has a
@@ -1454,7 +1461,12 @@ def _run_validate_batch(rest, profile, as_json, quiet, fail_on="fatal",
     elif as_json:
         sys.stdout.write(json.dumps(batch, indent=2) + "\n")
     elif not quiet:
-        sys.stdout.write(build_batch_text(batch))
+        # ``lang`` reaches the HUMAN text and nothing else: the batch DICT above
+        # (what --json dumps and what render_batch feeds to junit) is built
+        # before this point and is never handed a language, so the machine
+        # documents stay byte-identical in every locale — see the --format prose
+        # at the top of this module for why that is deliberate.
+        sys.stdout.write(build_batch_text(batch, lang))
     # Exit code, layered on the SAME aggregate (the printed report/JSON is
     # untouched): if ANY file crosses the chosen threshold, EXIT_FAIL; otherwise
     # defer to the existing report.py precedence (which yields EXIT_PARSE=3 for an
@@ -1990,7 +2002,7 @@ def _main(argv=None):
     # It reuses the SAME already-parsed --json/--quiet/--profile flags.
     if args and args[0] == "validate-batch":
         return _run_validate_batch(args[1:], profile, as_json, quiet, fail_on,
-                                   fmt)
+                                   fmt, lang)
 
     if len(args) < 2 or args[0] not in VALID_SUBCOMMANDS:
         # Distinguish a genuine MISTYPED subcommand (name it + the valid set,

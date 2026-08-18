@@ -465,5 +465,98 @@ class BatchTextNamesItsRules(unittest.TestCase):
         self.assertEqual(machine.returncode, EXIT_FAIL, machine.stderr)
 
 
+class ValidateBatchLang(unittest.TestCase):
+    """T-VHLBATCH.1 — ``--lang de`` reaches the batch TEXT and nothing else.
+
+    Driven through the packaged console script as a SUBPROCESS (not the
+    in-process ``main``), because the defect this pins was invisible to every
+    in-process check that only looked at an exit code: MEASURED at f958dd4
+    (einvoice 0.2.10), ``validate-batch --profile xrechnung --format text`` over
+    two copies of ``examples/01-missing-fields/broken.xml`` emitted the identical
+    1298 bytes under ``--lang en`` and ``--lang de``, while the single-file
+    ``validate --lang de`` over that same file printed the official KoSIT
+    German. The flag was accepted and silently dropped.
+    """
+
+    #: Fires BR-DE-2 / BR-DE-15 / BR-DE-TMP-32 under xrechnung — all three carry
+    #: official KoSIT German, so this directory can tell "German rendered" from
+    #: "German silently dropped".
+    DE_FIXTURE = os.path.join(HERE, "examples", "01-missing-fields",
+                              "broken.xml")
+
+    def _matrix(self, tmp):
+        _copy(self.DE_FIXTURE, os.path.join(tmp, "a.xml"))
+        _copy(self.DE_FIXTURE, os.path.join(tmp, "b.xml"))
+        out = {}
+        for fmt in ("text", "json", "junit"):
+            for lang in ("en", "de"):
+                proc = _run("validate-batch", tmp, "--profile", "xrechnung",
+                            "--format", fmt, "--lang", lang)
+                out[(fmt, lang)] = proc
+        return out
+
+    def test_text_is_german_while_machine_formats_and_verdicts_hold(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._matrix(tmp)
+        # The human format moves, into real German, through the same official
+        # KoSIT assert the single-file command shows.
+        self.assertNotEqual(out[("text", "en")].stdout,
+                            out[("text", "de")].stdout)
+        self.assertIn("muss übermittelt werden", out[("text", "de")].stdout)
+        self.assertIn("must be transmitted", out[("text", "en")].stdout)
+        # The machine formats do not move at all.
+        for fmt in ("json", "junit"):
+            self.assertEqual(out[(fmt, "en")].stdout, out[(fmt, "de")].stdout,
+                             "%s must be language-neutral" % fmt)
+        # No verdict moves: same nonzero exit code on every format, both langs.
+        for fmt in ("text", "json", "junit"):
+            self.assertEqual(out[(fmt, "en")].returncode, EXIT_FAIL, fmt)
+            self.assertEqual(out[(fmt, "de")].returncode, EXIT_FAIL, fmt)
+
+    def test_german_text_carries_the_same_facts_as_the_english(self):
+        """Only the MESSAGE is translated: ids, severities, counts, the tally,
+        the aggregate block and the --explain hint are identical strings."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._matrix(tmp)
+        en, de = out[("text", "en")].stdout, out[("text", "de")].stdout
+        for token in ("BR-DE-2", "BR-DE-15", "BR-DE-TMP-32", "[fatal]",
+                      "[information]", "FAIL  ",
+                      "3 finding(s) total: 2 fatal, 1 non-fatal",
+                      "2 files: 0 passed, 2 failed  "
+                      "(4 fatal, 0 warning across all files)",
+                      "Most violated rules (rule id, files affected):",
+                      "Explain any rule above: einvoice --explain BR-DE-2"):
+            self.assertEqual(en.count(token), de.count(token), token)
+        # Same number of lines: the German swap adds and drops nothing.
+        self.assertEqual(len(en.splitlines()), len(de.splitlines()))
+
+    def test_quiet_still_prints_nothing_in_german(self):
+        """--quiet suppresses the text, so it has no language to honour — the
+        exact combination the old gate used, kept as a real assertion."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            _copy(self.DE_FIXTURE, os.path.join(tmp, "a.xml"))
+            proc = _run("validate-batch", tmp, "--profile", "xrechnung",
+                        "--lang", "de", "--quiet")
+        self.assertEqual(proc.returncode, EXIT_FAIL, proc.stderr)
+        self.assertEqual(proc.stdout, "")
+
+    def test_rule_without_official_german_keeps_its_english_message(self):
+        """Honest fallback, identical to the single-file command: BR-CL-01 has
+        no official KoSIT German, so under --lang de it stays English rather
+        than being machine-translated at run time."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            _copy(FAIL_FIXTURE, os.path.join(tmp, "cn.xml"))
+            de = _run("validate-batch", tmp, "--format", "text", "--lang", "de")
+            en = _run("validate-batch", tmp, "--format", "text", "--lang", "en")
+        self.assertEqual(de.returncode, EXIT_FAIL, de.stderr)
+        self.assertIn("BR-CL-01", de.stdout)
+        # No German exists for it, so the two renderings coincide exactly.
+        self.assertEqual(en.stdout, de.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

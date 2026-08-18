@@ -245,6 +245,133 @@ invoice, `2` the gate itself is misconfigured (no importable entrypoint, no
 input, bad profile). Only fatal-severity rules fail the build —
 warnings/information (the official Schematron `flag` semantics) do not.
 
+## Output language (Ausgabesprache)
+
+None of the recipes above passes a language flag, and that is a design
+decision rather than an oversight. The whole story, for a German team wiring
+this gate into a German pipeline:
+
+**1. The seven machine formats are language-neutral by design.** `json`,
+`junit`, `sarif`, `gitlab`, `github` and `azure` carry rule ids, XPaths,
+severities and the rule's *binding* Schematron text — the sentence the official
+artifact asserts, the one an auditor can point at. `badge` carries only counts.
+None of that is prose this project wrote, so none of it is translated, and the
+seven are **byte-identical in every language**. Check it yourself on the
+committed fixture:
+
+```sh
+einvoice validate --profile xrechnung --format junit examples/01-missing-fields/broken.xml > en.xml
+einvoice validate --profile xrechnung --format junit --lang de examples/01-missing-fields/broken.xml > de.xml
+cmp en.xml de.xml
+```
+
+`cmp` exits `0` and prints nothing: the files are the same bytes. The same
+holds for the other six formats. `test_ci_lang.py` re-runs that comparison for
+`json` and `junit` on every run, so the day the engine stops being
+language-neutral this page goes red instead of quietly lying to you.
+
+The practical consequence: **switching to German changes nothing your pipeline
+stores, uploads or renders.** Not the JUnit your test-report tab reads, not the
+SARIF your code-scanning UI ingests, not the badge. There is nothing to gain by
+asking for it there.
+
+**2. Therefore the entry point these recipes drive refuses the flag instead of
+swallowing it.** `python3 -m einvoice.report` — the command inside
+`validate-invoices.sh`, the GitHub workflow and the GitLab job — writes a
+document. Every document mode rejects `--lang` with exit `2` and this stderr
+line:
+
+```text
+error: --lang applies only to --explain; a report document is machine-facing and language-neutral (use 'einvoice validate --lang de' for a German human summary)
+```
+
+A flag that could not honestly change the artifact it gates would be worse than
+no flag, so there is deliberately **no `--lang` on the report entry point and no
+language environment variable on the gate scripts**. The one exception on that
+entry point is `python3 -m einvoice.report --explain <RULE-ID> --lang de`, which
+prints a human catalogue block rather than a document.
+
+**3. The German route is the console script's human summary.** This is the
+command to give a German colleague:
+
+```sh
+einvoice validate --profile xrechnung --lang de examples/01-missing-fields/broken.xml
+```
+
+It exits `1` on the shipped fixture and prints:
+
+```text
+FAIL: examples/01-missing-fields/broken.xml
+  BR-DE-2: Die Gruppe "SELLER CONTACT" (BG-6) muss übermittelt werden.
+  offending element: cac:AccountingSupplierParty/cac:Party/cac:Contact (insertion point examples/01-missing-fields/broken.xml:28)
+  how to fix: einvoice --explain BR-DE-2
+  rule page:  https://verifyhash.com/einvoice/rules/BR-DE-2/
+  3 finding(s) total: 2 fatal, 1 non-fatal (--format json carries every field of each)
+  also violated:
+    [fatal] BR-DE-15: Das Element "Buyer reference" (BT-10) muss übermittelt werden.
+    [information] BR-DE-TMP-32: Eine Rechnung sollte zur Angabe des Liefer-/Leistungsdatums entweder BT-72 "Actual delivery date", BG-14 "Invoicing period" oder in jeder Rechnungsposition BG-26 "Invoice line period" enthalten.
+Syntax-binding warnings: 0
+```
+
+**4. What stays English — the honest limits.** `--lang de` translates rule
+*messages*, not the report frame:
+
+- The frame labels are English and stay English: `offending element:`,
+  `how to fix:`, `rule page:`, `also violated:`, `Syntax-binding warnings:`,
+  and the severity tags `[fatal]` / `[information]`.
+- The verdict word is English too: the summary line is still `FAIL:` (or
+  `PASS:`), not `FEHLER:`. Anything parsing your logs for `FAIL:` keeps working
+  in German.
+- **CORE EN 16931 rules keep their binding English text.** Those rules have no
+  official German string, so translating them would mean inventing normative
+  text — this project refuses to. Run the same command on
+  `fixtures/creditnote-invalid-typecode_ubl.xml` and `BR-CL-01` comes back in
+  English under `--lang de`, on purpose. The same is true of the PEPPOL/CEN
+  rules and the six English-authored `BR-DEX-*`.
+- **`BR-DE-*` come back in the official KoSIT German** — the wording lifted
+  verbatim from the XRechnung Schematron's `<sch:assert>`, not a translation by
+  this project. That is exactly what you see in the transcript above.
+
+Two more German surfaces worth knowing:
+
+- `einvoice --explain BR-DE-2 --lang de` prints the German catalogue entry for
+  one rule (title, `requires`, `fix`) and, on its `german:` line, names the
+  **provenance** of every German string in the block — which parts are the
+  official KoSIT text and which are this project's own translation. Rules with
+  no official German show the English block and say so.
+- `einvoice validate --profile xrechnung --lang de --format html <invoice.xml>`
+  renders a self-contained German HTML report you can forward to an accounts
+  department that will not open a terminal.
+
+**5. Getting a German summary in CI without touching the gate.** Keep the gate
+exactly as it is — machine-facing, language-neutral, the thing that decides red
+or green — and add a **second, non-gating step** that prints the German summary
+for the humans reading the job log:
+
+```sh
+# Step 1 — the gate. Unchanged, still the only thing that can fail the build.
+sh third_party/einvoice/ci/validate-invoices.sh invoices/
+
+# Step 2 — humans only. Never fails the build: the `|| true` swallows the
+# exit 1 that step 1 has already acted on.
+for f in invoices/*.xml; do
+  einvoice validate --profile xrechnung --lang de "$f" || true
+done
+```
+
+`ci/github-actions.yml` and `ci/gitlab-ci.yml` both ship that step as real,
+active YAML — marked `continue-on-error: true` and `allow_failure: true`
+respectively — so it works the moment you copy the file, and it is a single
+step you can delete if your team reads the log in English. Order matters: run
+the gate first, so the build's red/green is decided entirely by the
+language-neutral run, and treat the German step as log decoration.
+
+One gap worth naming: the packaged GitHub Action wrapper (`action/action.yml`)
+has **no** language input today — `grep -n lang action/action.yml` returns
+nothing. If you drive the validator through that Action rather than through
+these recipes, the console-script step above is still the German route; add it
+as an extra workflow step next to the Action.
+
 ## Git pre-commit hook (block a bad invoice before it lands)
 
 `pre-commit-einvoice.sh` moves the same check to the commit boundary: it runs

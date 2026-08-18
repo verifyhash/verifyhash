@@ -53,6 +53,24 @@ jobs:
           EINVOICE_PROFILE: xrechnung   # or: en16931 (core rules only)
           EINVOICE_RESULTS_DIR: einvoice-junit
 
+      # OPTIONAL, NON-GATING — a German summary for the humans reading the log.
+      # `continue-on-error: true` plus `if: always()` means this step can never
+      # change the job's verdict: the gate above already decided red or green.
+      # Why a separate step at all? The JUnit artifact uploaded below is
+      # language-NEUTRAL by design and byte-identical in every language (cmp,
+      # exit 0), and `python3 -m einvoice.report` therefore REFUSES --lang on
+      # every document mode rather than swallow a flag it cannot honour. The
+      # German route is the console script's human summary. Delete this step if
+      # your team reads the log in English. See ci/README.md §"Output language".
+      - name: "German summary (optional, never fails the build)"
+        if: always()
+        continue-on-error: true
+        run: |
+          for f in invoices/*.xml; do
+            [ -e "$f" ] || continue
+            einvoice validate --profile xrechnung --lang de "$f" || true
+          done
+
       # Publish the per-invoice JUnit reports as build artifacts even when the
       # gate above failed, so the fatal rules show up in the run's file list.
       - name: Upload JUnit conformance reports

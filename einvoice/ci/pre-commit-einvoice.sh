@@ -33,6 +33,18 @@
 #                     `--profile <p> --format junit <file>`. Default resolution:
 #                       1. $EINVOICE_CMD
 #                       2. `python3 -m einvoice.report` (package importable)
+#
+# Output language: there is deliberately NO language variable here. The JUnit
+# documents and rule IDs this hook drives out of `python3 -m einvoice.report`
+# are language-NEUTRAL by design and byte-identical in every language (`cmp` of
+# a --format junit run with and without --lang de exits 0), so that entrypoint
+# refuses --lang on document modes rather than swallow a flag it cannot honour.
+# To read a blocked commit's findings in German, re-run the offending file
+# through the console script by hand:
+#   einvoice validate --profile xrechnung --lang de path/to/invoice.xml
+# BR-DE-* come back in the official KoSIT German; core EN 16931 rules keep
+# their binding English text and the frame labels / FAIL: verdict stay English.
+# See ci/README.md §"Output language".
 
 set -u
 

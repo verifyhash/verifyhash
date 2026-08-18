@@ -33,6 +33,29 @@ invoice-conformance:
     reports:
       junit: einvoice-junit/*.junit.xml
 
+# OPTIONAL, NON-GATING — a German summary for the humans reading the job log.
+# `allow_failure: true` means this job can never turn the pipeline red; the
+# gate above already decided that. Why a separate job? The JUnit artifact the
+# gate produces is language-NEUTRAL by design and byte-identical in every
+# language (cmp, exit 0), so `python3 -m einvoice.report` REFUSES --lang on
+# every document mode rather than swallow a flag it cannot honour. The German
+# route is the console script's human summary. Delete this job if your team
+# reads the log in English. See ci/README.md §"Output language".
+invoice-conformance-de-summary:
+  image: python:3.12-alpine
+  # `.post` is GitLab's built-in final stage: it runs AFTER every other stage
+  # and runs even when an earlier stage failed — which is what you want here,
+  # because the interesting German output is the output of a FAILED gate.
+  stage: .post
+  allow_failure: true
+  script:
+    - python3 -m pip install ./third_party/einvoice
+    - |
+      for f in invoices/*.xml; do
+        [ -e "$f" ] || continue
+        einvoice validate --profile xrechnung --lang de "$f" || true
+      done
+
 # Adoption on-ramp (T-VH.22): to gate only on NEW regressions vs a captured
 # baseline (tolerating a pre-existing backlog), drive
 # `einvoice validate --baseline` per invoice instead of this hard gate:

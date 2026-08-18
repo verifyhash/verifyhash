@@ -29,6 +29,18 @@
 #   EINVOICE_ALLOW_EMPTY  set to 1 to pass when no *.xml files are found
 #                         (default: an empty gate is a broken gate -> exit 2)
 #
+# Output language: there is deliberately NO language variable here. Everything
+# this gate emits for a machine — the per-invoice JUnit XML and the rule IDs in
+# the summary — is language-NEUTRAL by design and byte-identical in every
+# language (`cmp` of a --format junit run with and without --lang de exits 0),
+# which is why `python3 -m einvoice.report` refuses --lang on document modes
+# rather than swallow a flag it cannot honour. For a German summary a human can
+# read, run the console script alongside this gate, not instead of it:
+#   einvoice validate --profile xrechnung --lang de invoice.xml
+# BR-DE-* come back in the official KoSIT German; core EN 16931 rules keep
+# their binding English text and the frame labels / FAIL: verdict stay English.
+# See ci/README.md §"Output language" for the full transcript and limits.
+#
 # Exit codes (mirror the report entrypoint's 0 = no fatal / non-zero = fatal):
 #   0  every invoice passed every implemented FATAL rule
 #   1  at least one invoice has a fatal violation (rule IDs printed) or is not

@@ -30,28 +30,40 @@ not on `report_version` alone.
 `python3 -m einvoice.report --format json` (equivalently, `build_report` output).
 The **console script** form — `einvoice validate --format json`, and its alias
 `einvoice validate --json` — emits that surface's OWN historical JSON shape, and
-it does **not** carry the five versioning/aggregate fields: no `schema`, no
-`report_version`, no `profile`, no `fatal_count`, no `warning_count`. It does
-carry the findings themselves (`source`, `valid`, `violation_count`,
-`violations`, `syntax_bindings`, `syntax_binding_fatal_count`,
-`syntax_binding_warning_count`). That is deliberate, not a gap: `cli.py` freezes
-`OUTPUT_FORMATS = ("text", "json")` on the shape shipped before the versioned
-report existed, so that no historical byte moves under pipelines already parsing
-it (`test_golden_snapshot.py` and `test_cli.py` hold that line). So the
-"match on the `schema` string" rule above applies to `einvoice.report` output;
-a consumer handed console-script JSON will find no `schema` key to match on, and
-should either treat its absence as "console-script shape" or re-run the capture
-through `python3 -m einvoice.report --format json`.
+it does **not** carry the four versioning/aggregate fields: no `schema`, no
+`report_version`, no `fatal_count`, no `warning_count`. It does carry the
+findings themselves (`source`, `valid`, `violation_count`, `violations`,
+`syntax_bindings`, `syntax_binding_fatal_count`,
+`syntax_binding_warning_count`) **and `profile`**, the record of which rule set
+graded the run, stamped by the same `einvoice.report.envelope_metadata` header
+builder this document's own header comes from.
 
-A concrete consequence, since `profile` is one of the five missing fields: a
-baseline captured with `einvoice validate --json` **cannot be profile-checked**.
-`einvoice validate --profile <p> --baseline <that file>` still diffs correctly
-and still exits `1` on a new fatal, but it prints one `note:` line on stderr
-saying the profile could not be checked against the profile this run validates
-with. Capture with `python3 -m einvoice.report --profile <p> --format json` and
-the `profile` field is present, so a cross-profile gate is refused outright
-(exit `2`) rather than quietly misgraded — see **Baseline diff mode** below and
-[`REPORT-FORMATS.md`](REPORT-FORMATS.md).
+The four that stay behind are deliberate, not a gap, and they travel together
+for a reason: `cli.py` freezes `OUTPUT_FORMATS = ("text", "json")` on the shape
+shipped before the versioned report existed, so that no historical byte moves
+under pipelines already parsing it (`test_golden_snapshot.py`, `test_cli.py` and
+`test_json_surface_parity.py` hold that line), and that shape carries no
+precomputed severity split. Since this schema makes `fatal_count` and
+`warning_count` REQUIRED, a document without them must not claim the
+`einvoice-conformance-report/v1` `schema` id — so the console script does not
+claim it, and does not carry `report_version` either. The "match on the `schema`
+string" rule above therefore applies to `einvoice.report` output; a consumer
+handed console-script JSON will find no `schema` key to match on, and should
+either treat its absence as "console-script shape" or re-run the capture through
+`python3 -m einvoice.report --format json`.
+
+A concrete consequence of `profile` being shared: a baseline captured with
+`einvoice validate --json` **is** profile-checkable, so a CI recipe never has to
+leave the console script for the capture step.
+`einvoice validate --profile <p> --baseline <that file>` diffs as before when the
+profiles agree, and is refused outright (exit `2`, one `error:` line naming both)
+when they do not, rather than quietly diffing two different rule sets — the same
+guard a `python3 -m einvoice.report --profile <p> --format json` capture has
+always had. Honest limit: that key on the console-script capture is unreleased
+tree state, so a baseline file written by the published 0.2.10 wheel carries no
+`profile` and still degrades to one stderr `note:` plus a correct-but-unchecked
+diff; re-capture it once on the newer engine to get the check. See **Baseline
+diff mode** below and [`REPORT-FORMATS.md`](REPORT-FORMATS.md).
 
 ## Invocation
 

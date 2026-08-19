@@ -586,6 +586,7 @@ emits the full result on stdout (exit code still **1**):
 ```json
 {
   "source": "broken.xml",
+  "profile": "xrechnung",
   "valid": false,
   "violation_count": 1,
   "violations": [
@@ -616,6 +617,16 @@ the whole `syntax_bindings` category, and still report `valid: true`. Each
 `violations` entry carries `rule`, `message`, `element`, `severity`; filter to
 `severity == "fatal"` to get exactly the findings that caused the non-zero
 exit. Branch on the exit code or on `valid`, never on the summary text.
+
+**Which rule set graded it.** `profile` echoes the rule set this run actually
+applied (`en16931` or `xrechnung`) — flag, config file, or the default. It is a
+record, not a switch: it never changes `valid` or the exit code. It matters
+because an archived result that says `valid: false` without saying what it was
+measured against is not re-checkable a year later, and because `--baseline`
+reads it: a baseline captured with `einvoice validate --json` is refused
+outright (exit `2`, one `error:` line naming both) if you later gate with the
+other profile, instead of quietly diffing two different rule sets. See
+[`ci/README.md`](ci/README.md) for the capture-then-gate recipe.
 
 **The remediation half.** Every entry also carries `field` (the same XPath-ish
 element as `element`, under the name the `python3 -m einvoice.report` document
@@ -1051,6 +1062,7 @@ emits the full result on stdout (exit code still **1**):
 ```json
 {
   "source": "examples/01-missing-fields/broken.xml",
+  "profile": "xrechnung",
   "valid": false,
   "violation_count": 3,
   "violations": [

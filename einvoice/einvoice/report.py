@@ -606,6 +606,39 @@ def _record(v, catalog=None, syntax=None):
     return record
 
 
+def envelope_metadata(source, profile, versioned=True):
+    """THE single definition of a conformance document's identity header.
+
+    Every JSON surface this package emits for a single invoice opens with the
+    same leading keys, in the same order, produced here and nowhere else:
+
+    * ``report_version`` / ``schema`` — the versioned-document header. A
+      consumer dispatches on ``schema`` (see :data:`REPORT_SCHEMA_ID`).
+    * ``source`` — the path the caller named, echoed verbatim.
+    * ``profile`` — WHICH RULE SET GRADED THE RUN (``en16931`` /
+      ``xrechnung``). Purely descriptive: it records the profile the caller
+      resolved, it never selects one, so this function cannot change a verdict
+      or an exit code.
+
+    ``versioned=False`` emits the last two keys only. That is not a stylistic
+    option, it is a correctness constraint: ``report.schema.json`` makes
+    ``fatal_count``/``warning_count`` REQUIRED of anything that calls itself
+    ``einvoice-conformance-report/v1``, so a surface that does not carry the
+    precomputed severity split must not claim the schema id. The console
+    script's ``einvoice validate --json`` is exactly that surface — it is
+    frozen on its pre-versioning shape (``cli.OUTPUT_FORMATS``) and carries no
+    aggregate counts — so it takes ``versioned=False`` and discloses the
+    grading profile without lying about which document it is.
+    """
+    envelope = {}
+    if versioned:
+        envelope["report_version"] = REPORT_VERSION
+        envelope["schema"] = REPORT_SCHEMA_ID
+    envelope["source"] = source
+    envelope["profile"] = profile
+    return envelope
+
+
 def _error_report(source, profile, code, message):
     """Build a valid=false report carrying an ``error``/``message`` pair.
 
@@ -613,10 +646,7 @@ def _error_report(source, profile, code, message):
     non-pass report with empty counts rather than a raised traceback.
     """
     return {
-        "report_version": REPORT_VERSION,
-        "schema": REPORT_SCHEMA_ID,
-        "source": source,
-        "profile": profile,
+        **envelope_metadata(source, profile),
         "valid": False,
         "error": code,
         "message": message,
@@ -647,10 +677,7 @@ def _report_from_violations(violations, source, profile, syntax=None):
     fatal_count = sum(1 for r in records if r["severity"] == "fatal")
     warning_count = sum(1 for r in records if r["severity"] == "warning")
     return {
-        "report_version": REPORT_VERSION,
-        "schema": REPORT_SCHEMA_ID,
-        "source": source,
-        "profile": profile,
+        **envelope_metadata(source, profile),
         "valid": fatal_count == 0,
         "fatal_count": fatal_count,
         "warning_count": warning_count,
@@ -784,10 +811,7 @@ def build_report(path, profile="xrechnung"):
         root = parse_file(path)
     except NotWellFormed as exc:
         return {
-            "report_version": REPORT_VERSION,
-            "schema": REPORT_SCHEMA_ID,
-            "source": path,
-            "profile": profile,
+            **envelope_metadata(path, profile),
             "valid": False,
             "error": "not-well-formed",
             "message": str(exc),
@@ -814,10 +838,7 @@ def build_report(path, profile="xrechnung"):
     # touches `valid`, the counts, the violations array or the exit code — see
     # the PROFILE-DECLARATION NOTICE block comment above.
     return attach_profile_notice({
-        "report_version": REPORT_VERSION,
-        "schema": REPORT_SCHEMA_ID,
-        "source": path,
-        "profile": profile,
+        **envelope_metadata(path, profile),
         "valid": result.ok and sb["syntax_binding_fatal_count"] == 0,
         "fatal_count": fatal_count,
         "warning_count": warning_count,

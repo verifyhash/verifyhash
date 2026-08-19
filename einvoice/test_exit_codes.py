@@ -176,6 +176,25 @@ class BaselineRegressionDiff(unittest.TestCase):
             fh.write(cap.out)
         return target
 
+    def _legacy_baseline_from(self, fixture, tmpdir,
+                              name="legacy-baseline.json"):
+        """A baseline in the PRE-T-VHPROFDISC.1 console-script shape: a real
+        capture with the top-level ``profile`` key removed.
+
+        Baselines captured by engines up to 0.2.10 carry no ``profile`` — they
+        are sitting in adopters' repositories right now — so the
+        undeclared-profile path is not dead code and is pinned below. The file
+        is still produced by the shipped emitter (nothing is hand-written); one
+        key is deleted afterwards, which is exactly what an older engine wrote.
+        """
+        target = self._baseline_from(fixture, tmpdir, name)
+        with open(target, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        doc.pop("profile", None)
+        with open(target, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        return target
+
     # -- validation outcomes: unchanged, still the verdict codes -------------
     def test_only_pre_existing_fatals_is_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,12 +325,19 @@ class BaselineRegressionDiff(unittest.TestCase):
                 self.assertNotIn("could not be checked", cap.err)
 
     def test_undeclared_profile_still_diffs_but_says_so(self):
-        """The console script's own ``--json`` capture shape declares no
-        ``profile``. That baseline MUST keep working — same exit code, same
-        document body, no new key — but silence must never mean 'checked', so
-        one ``note:`` line on stderr names the profile the run used."""
+        """A baseline written by an engine <= 0.2.10 declares no ``profile``.
+        That baseline MUST keep working — same exit code, same document body,
+        no new key — but silence must never mean 'checked', so one ``note:``
+        line on stderr names the profile the run used.
+
+        REPINNED by T-VHPROFDISC.1: the fixture is now built by
+        :meth:`_legacy_baseline_from` rather than by a plain capture, because
+        the console script's own ``--json`` DOES declare a ``profile`` since
+        that task (see :meth:`test_cli_capture_is_profile_checkable`). The
+        behaviour under test — degrade to note-and-continue, never to exit 2 —
+        is unchanged and still the one older baselines depend on."""
         with tempfile.TemporaryDirectory() as tmp:
-            base = self._baseline_from(FAIL_FIXTURE, tmp)
+            base = self._legacy_baseline_from(FAIL_FIXTURE, tmp)
             with open(base, encoding="utf-8") as fh:
                 self.assertNotIn("profile", json.load(fh))
             with _Capture(["validate", "--profile", "en16931",
@@ -326,6 +352,57 @@ class BaselineRegressionDiff(unittest.TestCase):
                 self.assertTrue(notes[0].startswith("note: baseline"), notes)
                 self.assertIn("en16931", notes[0])
                 self.assertIn(base, notes[0])
+
+    def test_cli_capture_is_profile_checkable(self):
+        """T-VHPROFDISC.1: a baseline captured with the CONSOLE SCRIPT is now a
+        fully checkable baseline, so a CI recipe never has to leave `einvoice`
+        for the capture step.
+
+        Three measurements, because the value is the whole round trip:
+
+        1. ``einvoice validate --json`` records the profile it graded with, for
+           each profile — the key is the disclosure, not a constant.
+        2. Feeding that file back under the SAME profile prints NO ``note:`` at
+           all (the old capture always printed one) and still exits 0 on an
+           unchanged fixture, and the diff document echoes ``baseline_profile``
+           — proof the profile was really read, not merely tolerated.
+        3. Feeding it back under a DIFFERENT profile is refused with exit 2 and
+           one ``error:`` line naming BOTH profiles, instead of silently
+           diffing two different rule sets. That is the intended, documented
+           consequence of (1): see EXIT-CODES.md's exit-2 row.
+        """
+        for profile in ("en16931", "xrechnung"):
+            with self.subTest(profile=profile), \
+                    tempfile.TemporaryDirectory() as tmp:
+                with _Capture(["validate", "--json", "--profile", profile,
+                               FAIL_FIXTURE]) as cap:
+                    captured = json.loads(cap.out)
+                self.assertEqual(captured.get("profile"), profile, captured)
+                base = os.path.join(tmp, "cli-baseline.json")
+                with open(base, "w", encoding="utf-8") as fh:
+                    json.dump(captured, fh)
+
+                with _Capture(["validate", "--profile", profile,
+                               "--baseline", base, FAIL_FIXTURE]) as cap:
+                    self.assertEqual(cap.rc, EXIT_OK, cap.err)
+                    doc = json.loads(cap.out)
+                    self.assertEqual(doc["schema"],
+                                     "einvoice-conformance-diff/v1")
+                    self.assertEqual(doc["baseline_profile"], profile, doc)
+                    self.assertEqual(doc["new_fatal_count"], 0, doc)
+                    self.assertNotIn("declares no", cap.err)
+                    self.assertEqual(
+                        [ln for ln in cap.err.splitlines() if ln.strip()], [],
+                        cap.err)
+
+                other = "xrechnung" if profile == "en16931" else "en16931"
+                with _Capture(["validate", "--profile", other,
+                               "--baseline", base, FAIL_FIXTURE]) as cap:
+                    self.assertEqual(cap.rc, EXIT_USAGE, cap.err)
+                    self.assertEqual(cap.out, "", cap.out)
+                    self.assertIn("error: baseline", cap.err)
+                    self.assertIn(profile, cap.err)
+                    self.assertIn(other, cap.err)
 
     # -- the banner belongs to the command the user actually typed ----------
     def test_usage_banner_is_this_entry_points_own(self):

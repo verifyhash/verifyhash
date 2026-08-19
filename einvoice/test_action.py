@@ -1189,7 +1189,15 @@ class BaselineRefusals(unittest.TestCase):
         self.assertIn("xrechnung", proc.stderr)
 
     def test_undeclared_profile_baseline_only_earns_the_note(self):
-        """A baseline from `einvoice validate --json` declares no profile."""
+        """A baseline captured by an engine <= 0.2.10 declares no profile.
+
+        REPINNED by T-VHPROFDISC.1: `einvoice validate --json` DOES declare a
+        profile now, so the legacy shape is produced by taking a real capture
+        and deleting that one key — which is byte-for-byte what an older engine
+        wrote, and what is sitting in adopters' repositories today. The
+        behaviour under test is unchanged: the runner must not swallow the
+        engine's note: line for a baseline it could not profile-check.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             bad = os.path.join(tmp, "bad.xml")
             make_bad_invoice(bad)
@@ -1198,12 +1206,15 @@ class BaselineRefusals(unittest.TestCase):
                  bad],
                 cwd=HERE, capture_output=True, text=True, timeout=120)
             doc = json.loads(cap.stdout)
-            self.assertNotIn("profile", doc,
-                             "fixture drift: `einvoice validate --json` now "
-                             "declares a profile, so this case is obsolete")
+            self.assertIn("profile", doc,
+                          "fixture drift: `einvoice validate --json` must "
+                          "declare the profile it graded with "
+                          "(T-VHPROFDISC.1) — otherwise the legacy shape "
+                          "synthesised below is not actually legacy")
+            doc.pop("profile")
             base = os.path.join(tmp, "legacy.json")
             with open(base, "w", encoding="utf-8") as fh:
-                fh.write(cap.stdout)
+                json.dump(doc, fh)
             proc = run_runner(bad, os.path.join(tmp, "out.sarif"),
                               baseline=base)
         self.assertIn("declares no 'profile'", proc.stderr,

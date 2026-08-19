@@ -51,29 +51,44 @@ machine:
   `profile`, `fatal_count`, `warning_count`, plus `source`, `valid`,
   `violation_count`, `violations` and the `syntax_bindings` block. The **console
   script** form `einvoice validate --format json` / `einvoice validate --json`
-  emits `source`, `valid`, `violation_count`, `violations`, `syntax_bindings`,
-  `syntax_binding_fatal_count`, `syntax_binding_warning_count` — the same
-  findings, but **not** the five versioning/aggregate fields (`schema`,
-  `report_version`, `profile`, `fatal_count`, `warning_count`).
+  emits `source`, `profile`, `valid`, `violation_count`, `violations`,
+  `syntax_bindings`, `syntax_binding_fatal_count`,
+  `syntax_binding_warning_count` — the same findings and the same grading
+  profile, but **not** the four versioning/aggregate fields (`schema`,
+  `report_version`, `fatal_count`, `warning_count`).
 
-That is a decision, not a gap. `einvoice validate --json` predates the versioned
-report and is consumed by shipped pipelines; `cli.py` therefore freezes it as its
-own historical shape (`OUTPUT_FORMATS = ("text", "json")`) so that not one
-historical byte moves under existing consumers. `test_golden_snapshot.py` and
-`test_cli.py` hold that line.
+`profile` is shared deliberately, and by construction: both surfaces stamp it
+from the single header builder `einvoice.report.envelope_metadata`, which also
+writes the per-file headers inside `einvoice validate-batch --json`. It records
+which rule set graded the run and nothing else — it never selects a profile, so
+it moves no verdict and no exit code.
 
-**Practical consequence.** Because `profile` is one of the five missing fields, a
-baseline captured with `einvoice validate --json` cannot be profile-checked: the
-gate `einvoice validate --profile <p> --baseline <it>` still diffs correctly and
-still exits `1` on a new fatal, but it prints one `note:` line on stderr saying
-the profile could not be checked against the profile this run validates with. A
-baseline captured with `python3 -m einvoice.report --profile <p> --format json`
-carries `profile`, so a cross-profile gate is refused outright (exit `2`, one
-`error:` line naming both profiles) instead of quietly misgrading. That is why
-[`ci/README.md`](ci/README.md) teaches the capture with `einvoice.report` and the
-gate with `einvoice validate`. If you need the versioned envelope, call
-`python3 -m einvoice.report --format json`; if you have a consumer already
-parsing `einvoice validate --json`, nothing you rely on has changed.
+The remaining four are a decision, not a gap, and they are not arbitrary either.
+`einvoice validate --json` predates the versioned report and is consumed by
+shipped pipelines; `cli.py` freezes it on its own historical shape
+(`OUTPUT_FORMATS = ("text", "json")`) so that no historical byte moves under
+existing consumers, and it carries no precomputed severity split.
+[`report.schema.json`](report.schema.json) makes `fatal_count` and
+`warning_count` **required** of any document that calls itself
+`einvoice-conformance-report/v1`, so this surface cannot honestly claim that
+`schema` id — which is exactly why it does not carry `schema` or
+`report_version` either. `test_golden_snapshot.py`, `test_cli.py` and
+`test_json_surface_parity.py` hold that line.
+
+**Practical consequence.** Because both surfaces carry `profile`, a baseline
+captured either way is profile-checkable: gate it under a different `--profile`
+and `einvoice validate --baseline` refuses outright (exit `2`, one `error:` line
+naming both profiles) instead of quietly diffing two different rule sets. So
+[`ci/README.md`](ci/README.md) can now teach capture *and* gate on the console
+script alone, and still documents the `python3 -m einvoice.report` capture for
+anyone who wants the versioned envelope in the archived baseline. One honest
+limit: the console script's `profile` key is **unreleased tree state** — a
+baseline written by the published 0.2.10 wheel carries none, and such a file
+still degrades to the stderr `note:` and a correct-but-unchecked diff. It keeps
+working; re-capture it once on the newer engine to get the check. If you have a
+consumer already parsing `einvoice validate --json`, every key and value it read
+before is still there, in the same order, with `profile` inserted after
+`source`.
 
 ## The two standalone modes
 

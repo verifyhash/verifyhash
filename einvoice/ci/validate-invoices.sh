@@ -50,12 +50,16 @@
 # Adoption on-ramp: to gate only on NEW regressions vs a captured baseline
 # (tolerating a pre-existing backlog) drive `einvoice validate --baseline`
 # per invoice instead of this hard gate — see ci/README.md and T-VH.22:
-#   python3 -m einvoice.report --profile xrechnung --format json invoice.xml > baseline.json
+#   einvoice validate --profile xrechnung --json invoice.xml > baseline.json
 #   einvoice validate --profile xrechnung --baseline baseline.json invoice.xml
 # (--baseline exits 1 only on a new fatal; pre-existing fatals are tolerated.)
-# Two entry points on purpose: einvoice.report emits the versioned conformance
-# document (it records the `profile` it was captured under), and the console
-# script `einvoice validate` is where --baseline lives.
+# Both lines are the same binary: `einvoice validate --json` records the
+# `profile` it graded with, which is what makes the capture checkable below.
+# The module spelling of the capture still works and records the same profile,
+# and additionally writes the versioned conformance document (schema,
+# report_version, fatal_count, warning_count) — use it if you archive the
+# baseline as a report in its own right:
+#   python3 -m einvoice.report --profile xrechnung --format json invoice.xml > baseline.json
 # Run the FIRST line once and commit baseline.json; only the second belongs in
 # CI. The capture exits 1 when the invoice already has fatals — that is the
 # backlog you are baselining, not an error.
@@ -65,12 +69,12 @@
 # the capture above records its profile, that mistake is refused outright (exit
 # 2, nothing on stdout, one `error:` line naming both profiles) instead of
 # misgrading your invoices.
-# LEGACY BASELINES still work, softly: one captured before 2026-07-29, or with
-# the console script's own `einvoice validate --json` (a form frozen on its
-# historical shape), records NO profile field, so the gate instead prints one
-# `note:` line on stderr each run saying the profile could not be checked —
-# expect it; it is not a failure. Re-capture with the line above whenever you
-# want the flag mismatch caught for you.
+# LEGACY BASELINES still work, softly: one captured before 2026-07-29, or by an
+# `einvoice validate --json` from engine 0.2.10 or earlier (that build wrote no
+# profile field), so the gate instead prints one `note:` line on stderr each run
+# saying the profile could not be checked — expect it; it is not a failure.
+# Re-capture with either line above whenever you want the flag mismatch caught
+# for you.
 
 set -u
 

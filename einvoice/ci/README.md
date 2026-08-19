@@ -424,16 +424,29 @@ a new fatal appears**, tolerating the pre-existing backlog.
 
 ```sh
 # capture a baseline once (commit the JSON):
-python3 -m einvoice.report --profile xrechnung --format json invoices/x.xml > baseline.json
+einvoice validate --profile xrechnung --json invoices/x.xml > baseline.json
 # then gate every build against it — exit 1 ONLY on a NEW fatal:
 einvoice validate --profile xrechnung --baseline baseline.json invoices/x.xml
 ```
 
-Two entry points, each doing the one thing it is canonically for. The capture
-line is `python3 -m einvoice.report` because that module is the surface that
-emits the versioned conformance document — the one that records, among other
-fields, the `profile` it was captured under. The gate line is the console script
-`einvoice validate`, which is where `--baseline` lives.
+One binary, both steps — the one `pip install verifyhash-einvoice` puts on a
+runner's PATH. That works because `einvoice validate --json` records a top-level
+`profile` key naming the rule set it graded with, which is the precondition for
+the cross-profile refusal described next.
+
+The module spelling of the capture step is still supported and records the same
+`profile`:
+
+```sh
+python3 -m einvoice.report --profile xrechnung --format json invoices/x.xml > baseline.json
+```
+
+It writes the versioned conformance document as well — `schema`,
+`report_version`, `fatal_count`, `warning_count` on top of the same findings —
+so prefer it when the baseline is an artifact you also archive and re-parse as a
+report, and prefer the console script when you just want a gate. Both ship in
+the same wheel and hand the diff to the same code, so the diff document is
+byte-identical either way.
 
 **Pass the same `--profile` on both lines.** `xrechnung` is `en16931` *plus* the
 BR-DE-\* layer, so diffing a baseline captured under one profile against a run
@@ -444,15 +457,15 @@ refusal rather than a misgrade: the gate exits `2` with nothing on stdout and on
 `error:` line naming both profiles. Fix the flag, re-run, done.
 
 **If you already hold a legacy baseline, it still works — softly.** A baseline
-captured before 2026-07-29, or captured with the console script's own JSON
-(`einvoice validate --json`), records **no** `profile` field, because that form
-is deliberately frozen on its historical shape (see
-[`../REPORT-FORMATS.md`](../REPORT-FORMATS.md)). Such a baseline diffs exactly as
-it always did and the gate still exits `1` on a new fatal — but it prints one
-`note:` line on stderr each run saying the profile could **not** be checked
-against the profile this run validates with. Expect that line; it is not a
-failure, and it is there so that silence never means "checked". Re-capture with
-the command above whenever you want the flag mismatch caught for you.
+captured before 2026-07-29, or captured with `einvoice validate --json` on
+**engine 0.2.10 or earlier** (that build's console-script JSON carried no
+`profile`; see [`../REPORT-FORMATS.md`](../REPORT-FORMATS.md)), records **no**
+`profile` field. Such a baseline diffs exactly as it always did and the gate
+still exits `1` on a new fatal — but it prints one `note:` line on stderr each
+run saying the profile could **not** be checked against the profile this run
+validates with. Expect that line; it is not a failure, and it is there so that
+silence never means "checked". Re-capture with either command above whenever you
+want the flag mismatch caught for you.
 
 `--baseline` re-validates the current invoice (it adds no rule logic), diffs
 the two violation sets, and exits `0` when there are zero **new** fatals,

@@ -161,14 +161,14 @@ DECLARED_DIVERGENCES = (
         "reason": "report envelope: the 'einvoice-conformance-report/v1' schema "
                   "id; validate --json declares no schema id",
     },
-    # Report-only envelope: an archived report has to be self-describing.
-    {
-        "scope": "envelope",
-        "key": "profile",
-        "side": "report",
-        "reason": "report envelope: echoes the resolved profile so an archived "
-                  "report says which rule set produced it",
-    },
+    # `profile` used to be listed here as report-only. It no longer is:
+    # T-VHPROFDISC.1 made `validate --json` stamp it from the SAME
+    # report.envelope_metadata that writes the report and validate-batch
+    # headers, because without it a console-script capture could not be fed
+    # back through `--baseline` as a profile-checkable baseline. The generic
+    # envelope diffing below now measures the convergence directly, and
+    # test_exit_codes.py::test_cli_capture_is_profile_checkable measures the
+    # round trip it bought.
     # Report-only envelope: severity split precomputed for CI gates.
     {
         "scope": "envelope",
@@ -344,6 +344,8 @@ def _synthetic_pair():
     }
     validate = {
         "source": "invoice.xml",
+        # Shared since T-VHPROFDISC.1 — same key, same value, same emitter.
+        "profile": "xrechnung",
         "valid": False,
         "violation_count": 1,
         "violations": [dict(shared)],

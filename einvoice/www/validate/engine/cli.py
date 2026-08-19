@@ -276,7 +276,7 @@ from .validate import validate_file, PROFILES, _severity
 from .parser import NotWellFormed, parse_file
 from .receipt import build_receipt, canonical_json, _sha256_hex
 from .report import (
-    syntax_binding_section,
+    syntax_binding_section, envelope_metadata,
     profile_notice_for_root, PROFILE_NOTICE_KEY,
     build_batch_report, build_batch_report_from_files,
     batch_exit_code, build_batch_text,
@@ -1158,7 +1158,7 @@ def _invoice_input(path, pdf_xml):
     return path if pdf_xml is None else io.BytesIO(pdf_xml)
 
 
-def _report_unsupported_container(display_path, exc, as_json):
+def _report_unsupported_container(display_path, exc, as_json, profile):
     """Answer a PDF whose container the zero-dependency extractor cannot reach
     (encrypted, no ``/EmbeddedFiles`` name tree, cross-reference-stream layout,
     truncated, unknown filter chain) — and return :data:`EXIT_PARSE`.
@@ -1170,9 +1170,14 @@ def _report_unsupported_container(display_path, exc, as_json):
     condition, so the two surfaces name the same failure the same way. Never
     exit 0 — a container we cannot open is never a false pass.
 
-    The ``--json`` body is the four-key ``source``/``valid``/``error``/
+    The ``--json`` body is the ``source``/``profile``/``valid``/``error``/
     ``message`` error object the not-well-formed arm already emits, with a
-    different ``error`` value; no second JSON shape is introduced.
+    different ``error`` value; no second JSON shape is introduced. The leading
+    ``source``/``profile`` pair comes from :func:`einvoice.report.
+    envelope_metadata`, the same header stamper the graded documents use, so
+    the run discloses which rule set it was configured with even when it never
+    got as far as grading (``einvoice.report``'s own error reports have always
+    carried ``profile`` for exactly this reason).
     """
     detail = str(exc)
     if detail.startswith("unsupported container:"):
@@ -1181,7 +1186,7 @@ def _report_unsupported_container(display_path, exc, as_json):
                "XML: %s" % detail)
     if as_json:
         sys.stdout.write(json.dumps({
-            "source": display_path,
+            **envelope_metadata(display_path, profile, versioned=False),
             "valid": False,
             "error": "unsupported-container",
             "message": message,
@@ -2208,7 +2213,7 @@ def _main(argv=None):
                 pdf_xml = pdf_container.extract_invoice_xml(path)
             except pdf_container.UnsupportedContainer as exc:
                 return _report_unsupported_container(
-                    display_path, exc, as_json=as_json)
+                    display_path, exc, as_json=as_json, profile=profile)
 
         try:
             result = validate_file(_invoice_input(path, pdf_xml),
@@ -2216,7 +2221,8 @@ def _main(argv=None):
         except NotWellFormed as exc:
             if as_json:
                 sys.stdout.write(json.dumps({
-                    "source": display_path,
+                    **envelope_metadata(display_path, profile,
+                                        versioned=False),
                     "valid": False,
                     "error": "not-well-formed",
                     "message": str(exc),
@@ -2228,8 +2234,9 @@ def _main(argv=None):
                 # `validate` learned nothing about the shapes this tool takes.
                 # The first line is byte-identical to before (its prefix is
                 # pinned by test_exit_codes.py / test_stdout_purity.py), the
-                # --json payload is untouched (stable machine contract), and
-                # the exit code stays the documented EXIT_PARSE=3.
+                # --json payload keeps every key and value it carried (T-VHPROFDISC.1
+                # only PREPENDED the shared `profile` disclosure), and the exit
+                # code stays the documented EXIT_PARSE=3.
                 #
                 # Since T-VHERG.5 a PDF no longer reaches this arm as a
                 # *container* problem — an unreadable container is answered by
@@ -2252,8 +2259,9 @@ def _main(argv=None):
                 # "S-WF: input is not well-formed XML" line (pinned by
                 # test_exit_codes.py / test_stdout_purity.py), the
                 # "not a PDF container either" discriminator (asserted present
-                # here and ABSENT on the PDF arm by test_robustness.py), the
-                # --json payload, and EXIT_PARSE=3.
+                # here and ABSENT on the PDF arm by test_robustness.py), every
+                # key the --json payload already carried (T-VHPROFDISC.1 only
+                # PREPENDED `profile`), and EXIT_PARSE=3.
                 sys.stderr.write(
                     "S-WF: input is not well-formed XML: %s\n" % exc)
                 if pdf_xml is not None:
@@ -2307,7 +2315,38 @@ def _main(argv=None):
             sys.stderr.write("note: %s\n" % profile_notice["message"])
 
         if as_json:
-            out = result.to_dict(source=display_path)
+            # WHICH RULE SET GRADED THE RUN (T-VHPROFDISC.1). Until now this
+            # document said `valid: false` without ever saying what it was
+            # measured against, so a `validate --json` capture could not be fed
+            # back through `--baseline` as a profile-checkable baseline: the
+            # gate degraded to a stderr `note:` and every documented CI recipe
+            # had to drop out to `python3 -m einvoice.report` for the capture
+            # step alone.
+            #
+            # `profile` comes from report.envelope_metadata — the SAME function
+            # that stamps the header of `python3 -m einvoice.report --format
+            # json` and of every per-file entry of `validate-batch --json`.
+            # There is no second serialiser: change the key there and all three
+            # surfaces move together.
+            #
+            # `versioned=False` is deliberate and is explained in full at
+            # envelope_metadata: this surface carries no `fatal_count` /
+            # `warning_count`, which report.schema.json makes REQUIRED of an
+            # `einvoice-conformance-report/v1` document, so claiming the schema
+            # id here would publish a document that fails its own schema. The
+            # four aggregate/versioning fields therefore stay report-only and
+            # remain declared divergences in test_json_surface_parity.py.
+            #
+            # DISCLOSURE ONLY: `profile` is the profile this run ALREADY
+            # resolved (flag, config file, or the unchanged default) — recorded,
+            # never chosen. `valid`, the violations array and the exit code
+            # below are untouched.
+            out = envelope_metadata(display_path, profile, versioned=False)
+            # `to_dict` re-states `source` with the identical value, so the
+            # merge cannot change it; it only fixes the key ORDER as
+            # source, profile, valid, ... — the same order the versioned report
+            # uses after its two header keys.
+            out.update(result.to_dict(source=display_path))
             # Adds the `syntax_bindings` array + its two count fields to the
             # existing result shape; the original keys and their values stay
             # byte-identical.

@@ -258,19 +258,40 @@ are the sibling `python3 -m einvoice.report --baseline …` implementation,
 delegated to, not re-implemented — so both surfaces emit the same bytes.
 
 ```
-python3 -m einvoice.report --profile xrechnung --format json invoice.xml > baseline.json  # once
-einvoice validate --profile xrechnung --baseline baseline.json invoice.xml               # in CI
+einvoice validate --profile xrechnung --json invoice.xml > baseline.json    # once
+einvoice validate --profile xrechnung --baseline baseline.json invoice.xml  # in CI
 ```
 
-**The two lines use different entry points on purpose**: only the
-`python3 -m einvoice.report` report document records a `profile` key, and that
-key is the precondition for the cross-profile guard in the code-`2` row below —
-capture with `einvoice validate --json` instead and the guard has nothing to
-compare, so it degrades to a stderr `note:` and your CI keeps exiting `0` while
-silently diffing two different rule sets. The gate line stays on the console
-script because that is the binary `pip install` puts on a runner's PATH, and
-both surfaces delegate the diff to the same implementation, so the diff document
-is byte-identical either way. Both entry points ship in the same wheel.
+**Both lines are the same binary on purpose.** `einvoice validate --json`
+records a top-level `profile` key naming the rule set it graded with, and that
+key is the precondition for the cross-profile guard in the code-`2` row below:
+capture under one profile, gate under the other, and the run is refused outright
+(exit `2`, one `error:` line naming both) instead of quietly diffing two
+different rule sets. Keeping both lines on the console script means the whole
+recipe uses the binary `pip install` puts on a runner's PATH.
+
+The module spelling of the capture step still works and records the same
+`profile`:
+
+```
+python3 -m einvoice.report --profile xrechnung --format json invoice.xml > baseline.json
+```
+
+It additionally writes the versioned `einvoice-conformance-report/v1` envelope
+(`schema`, `report_version`, `fatal_count`, `warning_count`), which the frozen
+console-script shape does not carry — so prefer it when the baseline is also an
+artifact you archive and re-parse as a report, and prefer the console script
+when you just want a gate. Both entry points ship in the same wheel and delegate
+the diff to the same implementation, so the diff document is byte-identical
+either way.
+
+**Honest limit.** The `profile` key on the *console-script* capture is
+unreleased tree state; the published 0.2.10 wheel writes none. A baseline file
+captured with 0.2.10 or earlier therefore still degrades to the stderr `note:`
+described below rather than reaching the exit-`2` guard. It keeps working —
+nothing you have breaks — but re-capture it once on the newer engine to get the
+check. The `python3 -m einvoice.report` capture has recorded `profile` since
+`einvoice-conformance-report/v1` existed and is unaffected.
 
 **This mints no new exit code.** The rows it uses are the rows above; what
 matters is which one each outcome lands on:
@@ -279,7 +300,7 @@ matters is which one each outcome lands on:
 |------|-----------------------------|--------|
 | `0` | Zero **new** fatal violations versus the baseline. Fatals that were already in the baseline are tolerated — that is the whole point of the flag — and `resolved_violations` records the ones you fixed. | stdout: the complete diff document. Nothing on stderr. |
 | `1` | At least one **new** fatal violation, i.e. a real regression against the captured baseline. | stdout: the complete diff document, including the `new_violations` array naming each rule id — a failing run still produces the artifact. |
-| `2` | Usage error — the **baseline file itself** could not be used, so no diff was computed and the verdict says nothing about your invoice. Five cases, each with one actionable `error:` line: the path **does not exist / cannot be read** (`error: cannot read baseline <path>: No such file or directory`, or `Permission denied`); the file **is not valid JSON** (`error: baseline <path> is not valid JSON: <parser detail>`); the path **is a directory** (`error: cannot read baseline <path>: Is a directory`); the file is valid JSON but **is not a conformance report** (no `violations` array, or a malformed violation record); or the baseline **declares a `profile` that differs** from the one the run gates with (`error: baseline <path> was captured under profile 'xrechnung' but this run validates with profile 'en16931'; those are different rule sets, so the diff would grade a flag change as a regression — re-capture the baseline with --profile en16931, or gate with --profile xrechnung`). **The precondition for that last case is that the baseline file carries a top-level `profile` key at all** — a baseline that declares none cannot be checked, so it does **not** land on `2`: the diff runs as it always did and the mismatch degrades to one stderr `note:` (`note: baseline <path> declares no 'profile', so it could not be checked against the profile this run validates with (en16931) — a baseline captured under a different --profile diffs two different rule sets`), leaving the exit code to the verdict rows. `einvoice validate --json` writes no `profile` key (measured on engine 0.2.10, 2026-08-18: `source`, `syntax_binding_fatal_count`, `syntax_binding_warning_count`, `syntax_bindings`, `valid`, `violation_count`, `violations`), which is exactly why the capture line in the recipe above is `python3 -m einvoice.report --profile <p> --format json`. Also `--baseline` combined with an **incompatible `--format`** — a diff has only a JSON form, so `--format sarif/junit/gitlab/github/azure/html/badge/text` with `--baseline` is refused (`error: --baseline emits a diff document and is not compatible with --format <fmt>`). | stderr: one `error:` line plus **this** command's `usage:` banner. stdout stays completely empty — no half-written diff can reach a parser. |
+| `2` | Usage error — the **baseline file itself** could not be used, so no diff was computed and the verdict says nothing about your invoice. Five cases, each with one actionable `error:` line: the path **does not exist / cannot be read** (`error: cannot read baseline <path>: No such file or directory`, or `Permission denied`); the file **is not valid JSON** (`error: baseline <path> is not valid JSON: <parser detail>`); the path **is a directory** (`error: cannot read baseline <path>: Is a directory`); the file is valid JSON but **is not a conformance report** (no `violations` array, or a malformed violation record); or the baseline **declares a `profile` that differs** from the one the run gates with (`error: baseline <path> was captured under profile 'xrechnung' but this run validates with profile 'en16931'; those are different rule sets, so the diff would grade a flag change as a regression — re-capture the baseline with --profile en16931, or gate with --profile xrechnung`). **The precondition for that last case is that the baseline file carries a top-level `profile` key at all** — a baseline that declares none cannot be checked, so it does **not** land on `2`: the diff runs as it always did and the mismatch degrades to one stderr `note:` (`note: baseline <path> declares no 'profile', so it could not be checked against the profile this run validates with (en16931) — a baseline captured under a different --profile diffs two different rule sets`), leaving the exit code to the verdict rows. Both documented capture spellings reach that guard: `einvoice validate --json` writes a top-level `profile` key naming the rule set it graded with (measured on this tree, 2026-08-18, the full top-level key set is `profile`, `source`, `syntax_binding_fatal_count`, `syntax_binding_warning_count`, `syntax_bindings`, `valid`, `violation_count`, `violations`), and so does `python3 -m einvoice.report --profile <p> --format json`. The note-and-continue path is therefore not dead code but is no longer where a fresh capture lands: it is what a baseline written by the **published 0.2.10 wheel or earlier** gets (that engine wrote no `profile`; the console-script key is unreleased tree state), and what any hand-written or key-trimmed baseline gets. Those keep diffing exactly as before. Also `--baseline` combined with an **incompatible `--format`** — a diff has only a JSON form, so `--format sarif/junit/gitlab/github/azure/html/badge/text` with `--baseline` is refused (`error: --baseline emits a diff document and is not compatible with --format <fmt>`). | stderr: one `error:` line plus **this** command's `usage:` banner. stdout stays completely empty — no half-written diff can reach a parser. |
 | `3` | The **current** invoice could not be parsed (not-well-formed XML / unsupported container), so there was nothing to diff. | stdout: the diff document carrying `"error": "not-well-formed"`. |
 
 Scope and invariants:
@@ -344,13 +365,14 @@ Scope and invariants:
   therefore **refuses** (exit `2`, nothing on stdout) when the baseline
   declares a `profile` that differs from the one the run resolved, naming both.
   When they match, the baseline's profile is recorded in the diff document as
-  `baseline_profile`. A baseline that declares **no** `profile` — the shape
-  `einvoice validate --json` writes, and every baseline captured before this
-  change — still diffs exactly as it always did, but prints one `note:` line on
-  stderr saying the profile could not be checked and naming the profile the run
-  used, so silence never means "checked". To get the check rather than the
-  note, capture with `python3 -m einvoice.report --profile <p> --format json`,
-  which records `profile` in the report it writes.
+  `baseline_profile`. A baseline that declares **no** `profile` — a capture from
+  the published 0.2.10 wheel or earlier, or a hand-written one — still diffs
+  exactly as it always did, but prints one `note:` line on stderr saying the
+  profile could not be checked and naming the profile the run used, so silence
+  never means "checked". Both documented capture commands now record `profile`
+  and so get the check rather than the note:
+  `einvoice validate --profile <p> --json` and
+  `python3 -m einvoice.report --profile <p> --format json`.
 - `--lang` and `--fail-on` are refused with `--baseline` (exit `2`): the diff is
   a machine document with no human summary to translate, and its threshold is
   fixed at "a new fatal".

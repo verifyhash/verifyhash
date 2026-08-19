@@ -687,10 +687,19 @@ class TestValidateSubcommandTakesContainers(unittest.TestCase):
             self.assertEqual(out, "", "stdout must stay clean on stderr errors")
 
     def test_unreadable_container_json_is_the_shared_error_object(self):
-        rc, out, err = self._validate("--json", NO_EMBED_PDF)
+        # REPINNED by T-VHPROFDISC.1: the error object gained `profile`, the
+        # same grading disclosure the graded `validate --json` document and
+        # `einvoice.report`'s own error reports carry, from the same
+        # report.envelope_metadata stamper. The exit code, the `error` token
+        # and `valid` are unchanged, and the key set is still exact — a second
+        # error shape would still fail this assertion.
+        rc, out, err = self._validate("--json", "--profile", "xrechnung",
+                                      NO_EMBED_PDF)
         self.assertEqual(rc, 3, err)
         doc = json.loads(out)
-        self.assertEqual(set(doc), {"source", "valid", "error", "message"})
+        self.assertEqual(set(doc),
+                         {"source", "profile", "valid", "error", "message"})
+        self.assertEqual(doc["profile"], "xrechnung", doc)
         self.assertEqual(doc["error"], "unsupported-container")
         self.assertFalse(doc["valid"])
 

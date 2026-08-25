@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="einvoice-conformance" tests="0" failures="0" errors="0">
-  <testsuite name="en16931" tests="0" failures="0" errors="0">
+<testsuites name="einvoice-conformance" tests="1" failures="0" errors="0">
+  <testsuite name="en16931" tests="1" failures="0" errors="0">
+    <testcase name="conformance" classname="en16931"/>
   </testsuite>
 </testsuites>

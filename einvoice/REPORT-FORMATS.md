@@ -25,7 +25,7 @@ Each row runs against a committed known-good fixture
 | --- | --- | --- | --- |
 | `--format text` | Human at a terminal — a one-line PASS/FAIL verdict plus indented findings. | Human-facing; the wording and layout are **not** a machine contract and may change. Parse `json` instead. | `python3 -m einvoice.report --format text examples/01-missing-fields/fixed.xml` |
 | `--format json` | Machines — the canonical, versioned document every other surface is derived from. Emitted **by `python3 -m einvoice.report`**, the entry point in the last column. | Versioned: `schema` = `einvoice-conformance-report/v1`, integer `report_version`. Field shape is fixed within a version; a breaking change bumps the schema id. See [REPORT-SCHEMA.md](REPORT-SCHEMA.md). The **console script**'s own JSON (`einvoice validate --format json`, alias `einvoice validate --json`) is a *different, narrower* shape — see "Which entry point emits the versioned document" below. | `python3 -m einvoice.report --format json examples/01-missing-fields/fixed.xml` |
-| `--format junit` | CI test panes (Jenkins, GitLab, GitHub Actions test reporters) that ingest JUnit XML. | Shaped to the JUnit `<testsuite>`/`<testcase>` schema those tools read; one `<testcase>` per fired rule, `<failure>` on a FATAL. | `python3 -m einvoice.report --format junit examples/01-missing-fields/fixed.xml` |
+| `--format junit` | CI test panes (Jenkins, GitLab, GitHub Actions test reporters) that ingest JUnit XML. | Shaped to the JUnit `<testsuite>`/`<testcase>` schema those tools read; one `<testcase>` per fired rule, `<failure>` on a FATAL. A conformant invoice is **not** an empty suite: it emits one childless passing `<testcase name="conformance" classname="<profile>"/>` and reads `tests="1" failures="0" errors="0"` — see "A conformant invoice under `junit`" below. | `python3 -m einvoice.report --format junit examples/01-missing-fields/fixed.xml` |
 | `--format sarif` | GitHub code-scanning (and any SARIF viewer). | SARIF **2.1.0** (`version` = `2.1.0`, `$schema` set); one `result` per violation. Bound to the external SARIF 2.1.0 spec, not to our own version counter. | `python3 -m einvoice.report --format sarif examples/01-missing-fields/fixed.xml` |
 | `--format gitlab` | GitLab **Code Quality** (Code Climate) merge-request widget. | A JSON array of Code Climate issue objects (`check_name`, `description`, `fingerprint`, `location`, `severity`). A conformant invoice yields an **empty array** `[]` — that is correct, not a failure. | `python3 -m einvoice.report --format gitlab examples/01-missing-fields/fixed.xml` |
 | `--format github` | GitHub Actions **inline annotations** with zero SARIF upload and zero GitHub Advanced Security / code-scanning setup — any step that prints these lines gets file-anchored annotations. | GitHub [workflow-command](https://docs.github.com/actions/reference/workflow-commands-for-github-actions) lines: one `::error`/`::warning` per finding (`fatal`->`::error`, `warning`/`information`->`::warning`), `file=`/`title=` (rule id) properties, optional `line=` when a source position is known. Bound to GitHub's line protocol, not to our own version counter. Advisory `information` findings surface as `::warning` (exit stays 0); a fully conformant invoice emits a single `#` log-comment no-op line. | `python3 -m einvoice.report --format github examples/01-missing-fields/fixed.xml` |
@@ -89,6 +89,57 @@ working; re-capture it once on the newer engine to get the check. If you have a
 consumer already parsing `einvoice validate --json`, every key and value it read
 before is still there, in the same order, with `profile` inserted after
 `source`.
+
+## A conformant invoice under `junit`
+
+In the JUnit schema, `tests` is the number of test cases that were **executed**
+and `failures` is how many of those failed. A suite reporting `tests="0"` is
+rendered by every mainstream reporter (Jenkins JUnit plugin, GitLab's
+`artifacts:reports:junit`, `dorny/test-reporter`, `mikepenz/action-junit-report`)
+as *no tests were run* — not as a pass. So a clean invoice emits one synthesised
+passing test case rather than an empty suite. Running `python3 -m einvoice.report
+--format junit examples/01-missing-fields/fixed.xml` in a repository checkout
+prints, in full, and exits `0`:
+
+    <?xml version="1.0" encoding="UTF-8"?>
+    <testsuites name="einvoice-conformance" tests="1" failures="0" errors="0">
+      <testsuite name="en16931" tests="1" failures="0" errors="0">
+        <testcase name="conformance" classname="en16931"/>
+      </testsuite>
+    </testsuites>
+
+The pinned shape, in words:
+
+- exactly **one** `<testcase>`, with **no** `<failure>` and **no** `<error>`
+  child (the self-closing element IS the pass signal);
+- `name="conformance"` — a fixed literal, identical under every profile, so a
+  CI history does not fork a new test identity when you switch
+  `--profile en16931` to `--profile xrechnung`; the profile is carried in
+  `classname` instead, exactly as it is for a failing case;
+- both the `<testsuites>` and the `<testsuite>` line read
+  `tests="1" failures="0" errors="0"`;
+- the exit code is still `0`.
+
+This is the same synthesise-one-case idiom the not-well-formed-input path
+already uses (`tests="1" ... errors="1"`, documented under "Unsupported PDF
+container" below).
+
+**Honest limit — `tests` is not a coverage number.** The engine really does
+evaluate ~297 rules under `en16931` for that file, but the document reports
+`tests="1"`, because passing rules are not enumerated individually. `tests`
+counts the test cases this projection emits, nothing more: `1` for a clean
+file, one per **fired** rule for a violating one (so
+`broken.xml --profile=xrechnung` reads `tests="3" failures="2"` — three rules
+fired, two of them fatal — not `tests="297" failures="2"`). Do not chart it as
+"rules covered"; parse `--format json` and read `rule_count` from
+`einvoice info --json` if that is the number you want.
+
+**Batch behaviour is per report, not per run.** `validate-batch` reuses the
+same per-file block, so each clean file in the directory contributes its own
+one-case `<testsuite>` and the totals on `<testsuites>` are the sum. A
+directory containing **zero** invoices still yields zero `<testsuite>`
+elements and `tests="0"` — nothing was validated, so nothing is claimed to
+have passed.
 
 ## The two standalone modes
 

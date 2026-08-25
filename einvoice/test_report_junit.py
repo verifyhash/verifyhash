@@ -12,7 +12,11 @@ Asserted (each maps to a task acceptance criterion):
       BR-* id also present in the JSON report's failures, testsuite failures
       count == number of fatal violations, process exits non-zero.
   (b) --format junit on a KNOWN-GOOD invoice -> well-formed XML, zero
-      <failure> elements, exit 0.
+      <failure> elements, exit 0, and EXACTLY ONE passing <testcase> so the
+      suite reads tests="1" (a tests="0" suite is read by CI reporters as "no
+      tests were run", not as a pass); the same passing testcase line comes
+      out of `validate-batch`, while an EMPTY batch directory still emits
+      zero suites and tests="0".
   (c) default (no --format) still emits JSON byte-identical to the plain JSON
       run, exit codes unchanged.
   (d) a malformed-XML input yields an <error> element and exit 3.
@@ -36,6 +40,11 @@ from einvoice.report import build_report  # noqa: E402
 BASE = os.path.join(HERE, "corpus", "xrechnung-testsuite", "src", "test",
                     "business-cases", "standard", "01.01a-INVOICE_ubl.xml")
 
+# A FULLY conformant invoice: zero violations of ANY severity under en16931.
+# BASE above is only zero-FATAL — under xrechnung it still fires the advisory
+# BR-DE-TMP-32 — so it cannot stand in for the clean case.
+CLEAN = os.path.join(HERE, "examples", "01-missing-fields", "fixed.xml")
+
 
 def make_bad_invoice(dest):
     """Copy BASE with its BuyerReference removed -> violates BR-DE-15 (fatal)."""
@@ -52,6 +61,20 @@ def _run(args):
     return subprocess.run(
         [sys.executable, "-m", "einvoice.report"] + args,
         cwd=HERE, capture_output=True, text=True, timeout=120)
+
+
+def _run_cli(args):
+    """Drive the console-script entry point (`einvoice.py`), which is the only
+    one carrying `validate-batch`."""
+    return subprocess.run(
+        [sys.executable, os.path.join(HERE, "einvoice.py")] + args,
+        cwd=HERE, capture_output=True, text=True, timeout=300)
+
+
+def _emit_junit_via_module(path, profile):
+    """Single-file JUnit text, straight from the library (no subprocess)."""
+    from einvoice.report import build_junit  # noqa: E402
+    return build_junit(build_report(path, profile=profile))
 
 
 def _suite_attr(dom, name):
@@ -104,6 +127,92 @@ class JUnitGoodInvoice(unittest.TestCase):
                          proc.stdout)
         self.assertEqual(len(dom.getElementsByTagName("error")), 0, proc.stdout)
         self.assertEqual(_suite_attr(dom, "failures"), 0, proc.stdout)
+
+    def test_good_invoice_emits_exactly_one_passing_testcase(self):
+        """A CLEAN invoice must report ONE EXECUTED test, never zero.
+
+        Regression guard for the bug where `tests` was set to
+        ``len(violations)``: a conformant invoice produced a suite reading
+        ``tests="0"``, which every mainstream JUnit reporter renders as "no
+        tests were run" rather than as a pass — so the adopter's green CI
+        build reported nothing at all. This fails the moment a clean invoice
+        goes back to emitting zero testcases.
+        """
+        # Fixture guard: this only tests what it claims while CLEAN really is
+        # violation-free at EVERY severity.
+        self.assertEqual(build_report(CLEAN, profile="en16931")["violations"],
+                         [], "fixture drift: %s is no longer clean" % CLEAN)
+
+        proc = _run(["--profile", "en16931", "--format", "junit", CLEAN])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dom = minidom.parseString(proc.stdout)
+
+        cases = dom.getElementsByTagName("testcase")
+        self.assertEqual(len(cases), 1, proc.stdout)
+
+        # It is a PASS: no <failure> and no <error> child element at all.
+        self.assertEqual(
+            [n.tagName for n in cases[0].childNodes
+             if n.nodeType == n.ELEMENT_NODE], [], proc.stdout)
+
+        # Stable, profile-independent name; the profile rides in classname,
+        # exactly as it does for a failing testcase.
+        self.assertEqual(cases[0].getAttribute("name"), "conformance",
+                         proc.stdout)
+        self.assertEqual(cases[0].getAttribute("classname"), "en16931",
+                         proc.stdout)
+
+        # Counts agree on BOTH the <testsuite> and the <testsuites> line.
+        self.assertEqual(_suite_attr(dom, "tests"), 1, proc.stdout)
+        self.assertEqual(_suite_attr(dom, "errors"), 0, proc.stdout)
+        suites = dom.getElementsByTagName("testsuites")[0]
+        self.assertEqual(suites.getAttribute("tests"), "1", proc.stdout)
+        self.assertEqual(suites.getAttribute("failures"), "0", proc.stdout)
+        self.assertEqual(suites.getAttribute("errors"), "0", proc.stdout)
+
+    def test_passing_testcase_shape_identical_in_batch(self):
+        """`validate` and `validate-batch` share ``_junit_suite_block``, so the
+        per-file passing testcase LINE must be byte-identical between them."""
+        single = _emit_junit_via_module(CLEAN, "en16931")
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(CLEAN, encoding="utf-8") as fh:
+                src = fh.read()
+            with open(os.path.join(tmp, "good.xml"), "w",
+                      encoding="utf-8") as fh:
+                fh.write(src)
+            batch = _run_cli(["validate-batch", tmp, "--profile=en16931",
+                              "--format", "junit"])
+        self.assertEqual(batch.returncode, 0, batch.stdout + batch.stderr)
+
+        def testcase_lines(text):
+            return [ln for ln in text.splitlines() if "<testcase" in ln]
+
+        self.assertEqual(testcase_lines(single),
+                         ['    <testcase name="conformance" '
+                          'classname="en16931"/>'], single)
+        self.assertEqual(testcase_lines(batch.stdout), testcase_lines(single),
+                         batch.stdout + "\n---\n" + single)
+
+
+class JUnitEmptyBatch(unittest.TestCase):
+    def test_empty_batch_does_not_fabricate_a_passing_test(self):
+        """Nothing validated => nothing claimed to have passed.
+
+        The clean-file fix is PER REPORT. A directory with zero invoices must
+        still emit zero <testsuite> elements and tests="0".
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = _run_cli(["validate-batch", tmp, "--format", "junit"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        dom = minidom.parseString(proc.stdout)
+        self.assertEqual(len(dom.getElementsByTagName("testsuite")), 0,
+                         proc.stdout)
+        self.assertEqual(len(dom.getElementsByTagName("testcase")), 0,
+                         proc.stdout)
+        suites = dom.getElementsByTagName("testsuites")[0]
+        self.assertEqual(suites.getAttribute("tests"), "0", proc.stdout)
+        self.assertEqual(suites.getAttribute("failures"), "0", proc.stdout)
+        self.assertEqual(suites.getAttribute("errors"), "0", proc.stdout)
 
 
 class DefaultStillJSON(unittest.TestCase):

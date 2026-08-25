@@ -1704,6 +1704,15 @@ REPORT_DIFF_SCHEMA = {
 #: Name carried by the top-level <testsuites> element (stable, not the schema).
 JUNIT_SUITES_NAME = "einvoice-conformance"
 
+#: ``name`` of the single passing ``<testcase>`` synthesised for a report that
+#: ran clean. JUnit ``tests`` means "test cases EXECUTED", not "problems found",
+#: so a clean file must still contribute one executed case or a CI test pane
+#: reads the run as "no tests were run" and shows the adopter nothing. Stable
+#: and profile-independent (the profile is already the ``classname``), and used
+#: by BOTH the single-file and the batch path so the per-file testcase shape
+#: stays byte-identical between ``validate`` and ``validate-batch``.
+JUNIT_PASS_TESTCASE_NAME = "conformance"
+
 
 def _junit_suite_block(report, suite_name=None):
     """Build ONE ``<testsuite>...</testsuite>`` block for a single report.
@@ -1715,6 +1724,20 @@ def _junit_suite_block(report, suite_name=None):
     byte-identical in both. ``suite_name`` defaults to the profile (the historic
     single-file behaviour); the batch path passes the file path so each suite is
     distinguishable in a CI report.
+
+    Exactly one of three shapes comes out, and every one carries at least one
+    ``<testcase>`` so a CI test pane never reads the run as "no tests were run":
+
+      * not-well-formed / unsupported input -> one ``<testcase>`` with an
+        ``<error>`` child, ``tests=1 failures=0 errors=1``;
+      * a clean report (no error, no violations) -> one childless, passing
+        ``<testcase name="conformance">``, ``tests=1 failures=0 errors=0``;
+      * a report with violations -> one ``<testcase>`` per FIRED rule,
+        ``tests=len(violations)``, ``failures=fatal_count``, ``errors=0``.
+
+    ``tests`` is therefore the number of testcases emitted in the block, not a
+    count of the rules the engine evaluated (297 under ``en16931``); the
+    violating arm's arithmetic is unchanged from the original projection.
     """
     profile = report.get("profile", "")
     classname = quoteattr(profile)
@@ -1734,8 +1757,25 @@ def _junit_suite_block(report, suite_name=None):
         tests = 1
         failures = 0
         errors = 1
+    elif not report.get("violations"):
+        # The file WAS validated and came back clean. Every rule in the profile
+        # ran; none fired. Emitting nothing here made the suite read
+        # tests="0" — which JUnit consumers render as "no tests were run", so
+        # the adopter's green build reported nothing at all. Synthesise exactly
+        # ONE passing testcase (no <failure>, no <error> child), mirroring the
+        # single-synthetic-testcase idiom the error arm above already uses.
+        tests = 1
+        failures = 0
+        errors = 0
+        lines.append(
+            "    <testcase name=%s classname=%s/>"
+            % (quoteattr(JUNIT_PASS_TESTCASE_NAME), classname))
     else:
-        violations = report.get("violations", [])
+        violations = report["violations"]
+        # NOTE: for a report that DID fire rules, ``tests`` stays the number of
+        # fired rules, unchanged. Widening it to "all rules evaluated" is a
+        # separate, larger decision (and a much bigger golden churn); it is
+        # deliberately out of scope here.
         tests = len(violations)
         failures = report.get("fatal_count", 0)
         errors = 0
@@ -1804,8 +1844,14 @@ def build_junit(report):
         ``<system-out>`` note and NO failure (it does not fail the build);
       * a not-well-formed input -> a single ``<testcase>`` with an ``<error>``.
 
-    Passing / absent-violation rules are not emitted individually, but the
-    ``tests`` / ``failures`` / ``errors`` counts on the suite are accurate.
+    A report that fired NO rules at all — a conformant invoice — is not
+    silence: it emits exactly one childless, passing ``<testcase
+    name="conformance" classname="<profile>"/>`` and the suite reads
+    ``tests="1" failures="0" errors="0"``. That single case is what makes the
+    green build visible; a suite reporting ``tests="0"`` is rendered by CI test
+    reporters as "no tests were run". Rules that were evaluated and did not
+    fire are still NOT enumerated one-by-one, so ``tests`` counts the emitted
+    testcases, not the ~297 rules the engine ran.
 
     :param report: a dict as returned by :func:`build_report`.
     :returns: a JUnit XML document as a ``str`` (UTF-8 declaration included).

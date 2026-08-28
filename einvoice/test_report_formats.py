@@ -483,5 +483,113 @@ class BidirectionalParity(unittest.TestCase):
         self.assertIn("explain", doc_modes)
 
 
+# --------------------------------------------------------------------------- #
+# T-VHFMTLIST.1 — the console-script paragraph must not UNDERSTATE the accepted
+# vocabulary. `einvoice validate` serves every `--format` value: cli.
+# OUTPUT_FORMATS are the two whose bodies it writes itself, cli.
+# DELEGATED_FORMATS the ones it hands to report.py's emitters, and their union
+# is exactly report.REPORT_FORMATS. A paragraph naming only the self-written
+# pair as "what it accepts" sends a CI engineer to the longer
+# `python3 -m einvoice.report` form for sarif/junit. Every set below is DERIVED
+# from those constants — no typed literal list, so adding or removing a format
+# cannot make this guard lie.
+# --------------------------------------------------------------------------- #
+_FULL_SET_POINTERS = (
+    r"every `--format` value",
+    r"table above",
+    r"same vocabulary",
+    r"all `--format` values",
+)
+
+
+def console_script_paragraph():
+    """The one paragraph of REPORT-FORMATS.md that tells the reader what the
+    console script `einvoice validate` accepts, whitespace-normalised."""
+    with open(DOC, encoding="utf-8") as fh:
+        paras = fh.read().split("\n\n")
+    hits = [" ".join(p.split()) for p in paras
+            if "console script" in p and "einvoice validate" in p
+            and "accepts" in p]
+    assert len(hits) == 1, (
+        "expected exactly one console-script 'accepts' paragraph in "
+        "REPORT-FORMATS.md, found %d" % len(hits))
+    return hits[0]
+
+
+class ConsoleScriptVocabularyNotUnderstated(unittest.TestCase):
+    def _cli(self):
+        from einvoice import cli  # local: keeps module import order untouched
+        return cli
+
+    def test_console_script_serves_the_whole_report_vocabulary(self):
+        """Precondition, straight from the engine: the CLI's own partition of
+        the vocabulary covers all of REPORT_FORMATS. If this ever stops being
+        true the doc guard below is about a different claim."""
+        cli = self._cli()
+        self.assertEqual(
+            set(cli.OUTPUT_FORMATS) | set(cli.DELEGATED_FORMATS),
+            set(REPORT_FORMATS),
+            "cli no longer serves every report format")
+        # Non-vacuity: OUTPUT_FORMATS really is a PROPER subset, so "names only
+        # OUTPUT_FORMATS" is a failure mode that can still happen.
+        self.assertTrue(set(cli.OUTPUT_FORMATS) < set(REPORT_FORMATS))
+
+    def test_paragraph_enumerates_no_proper_subset_as_accepted(self):
+        """The shipped defect was a pipe-joined `--format` enumeration naming
+        only cli.OUTPUT_FORMATS — a proper subset of the real vocabulary. Any
+        pipe enumeration that is a proper subset fails here."""
+        para = console_script_paragraph()
+        full = set(REPORT_FORMATS)
+        for m in re.finditer(r"--format[= ]`?([a-z]+(?:\|[a-z]+)+)`?", para):
+            named = set(m.group(1).split("|"))
+            self.assertFalse(
+                named < full,
+                "REPORT-FORMATS.md console-script paragraph advertises "
+                "`--format %s`, a proper subset of the accepted vocabulary "
+                "%s" % (m.group(1), sorted(full)))
+
+    def test_accepts_clause_claims_the_full_vocabulary(self):
+        """The clause starting at 'accepts' must either name every format or
+        point at the whole set; naming a strict subset is the defect."""
+        para = console_script_paragraph()
+        clause = para[para.index("accepts"):].split(". ")[0]
+        full = set(REPORT_FORMATS)
+        named = {f for f in full if re.search(r"`%s`" % f, clause)}
+        points_at_full = any(re.search(p, clause) for p in _FULL_SET_POINTERS)
+        self.assertTrue(
+            named == full or points_at_full,
+            "REPORT-FORMATS.md console-script clause neither names every "
+            "format (%s) nor points at the full set: %r"
+            % (sorted(full - named), clause))
+
+    def test_json_is_still_documented_as_a_spelling_of_format_json(self):
+        para = console_script_paragraph()
+        self.assertIn("`--json`", para)
+        self.assertIn("spelling of `--format json`", para)
+
+    def test_entry_point_asymmetry_survives(self):
+        """The correction is to the FORMAT LIST only. The two hard-won true
+        bullets about how the console script's own bodies differ stay."""
+        with open(DOC, encoding="utf-8") as fh:
+            doc = fh.read()
+        self.assertEqual(doc.count("is a materially different document"), 1)
+        self.assertEqual(
+            doc.count("differs in wording (two hand-written human summaries)"),
+            1)
+
+    def test_every_report_format_actually_runs_through_the_console_script(self):
+        """Executable ground truth for the corrected sentence: each accepted
+        format exits 0 with a non-empty body through `einvoice validate`."""
+        for fmt in sorted(REPORT_FORMATS):
+            with self.subTest(fmt=fmt):
+                rc, out, err = run_validate(["--format", fmt, FIXED])
+                self.assertNotIn("unknown format", err.lower(), err)
+                self.assertEqual(rc, EXIT_OK, err)
+                self.assertTrue(out.strip(), "%s emitted nothing" % fmt)
+        rc, _, err = run_validate(["--format", "nonsense", FIXED])
+        self.assertNotEqual(rc, EXIT_OK)
+        self.assertIn("unknown format", err.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

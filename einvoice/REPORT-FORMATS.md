@@ -36,8 +36,10 @@ Each row runs against a committed known-good fixture
 ## Which entry point emits the versioned document
 
 The table above documents `python3 -m einvoice.report`. This project also ships a
-**console script**, `einvoice validate`, which accepts `--format text|json` (and
-`--json` as a spelling of `--format json`). Seven of the nine bodies above —
+**console script**, `einvoice validate`, which accepts every `--format` value in
+the table above — the same vocabulary as `python3 -m einvoice.report`, the set
+`einvoice info --json` returns in its `formats` array — and also takes `--json`
+as a spelling of `--format json`. Seven of the nine bodies above —
 `junit`, `sarif`, `gitlab`, `github`, `azure`, `html`, `badge` — are rendered by
 `einvoice.report`'s emitters on **both** entry points and are byte-identical.
 Two are written by the console script itself, and only one of those matters to a

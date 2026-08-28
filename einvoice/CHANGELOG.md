@@ -11,9 +11,174 @@ Versions here are the single source of truth together with
 (`__version__`); `test_release_discipline.py` fails the build if the three
 ever diverge.
 
+## [Unreleased]
+
+Everything here landed **after** the `0.2.10` cut at `ba568ea`. It is in the
+public checkout and in no published wheel: the newest release on PyPI is still
+0.2.9 (checked 2026-08-28 — `0.2.0`, `0.2.2`, `0.2.6`, `0.2.7`, `0.2.9`, and
+nothing after it). It is not a small tail. Re-measured on this tree, 2026-08-28:
+
+```
+git log  --oneline ba568ea..HEAD -- einvoice/einvoice/ | wc -l
+# 20
+git diff --stat    ba568ea..HEAD -- einvoice/einvoice/ | tail -1
+# 11 files changed, 2205 insertions(+), 156 deletions(-)
+```
+
+The eleven files are `__init__.py`, `attestation.json`, `cii_locations.py`
+(new, 585 lines), `cli.py`, `config.py`, `parser_cii.py`, `pdf_container.py`,
+`receipt.py`, `remediation.py`, `report.py` and `validate.py`.
+
+**No version number has been bumped for this work.** `pyproject.toml` and
+`einvoice/einvoice/__init__.py` both still read `0.2.10` — the number the
+`ba568ea` cut was made under — so a build produced from this tree today would
+*label* itself `0.2.10` while containing all twenty commits below. Whether they
+ship as `0.2.10` or as `0.2.11` is a release decision that has not been taken.
+If you are pinning a build from this checkout, the section you need is this
+one, not the `[0.2.10]` entry beneath it.
+
+The tool's own attestation figure already tells the two states apart. `einvoice
+info --json` reports `attestation_sha256`
+
+```
+718bc77c1607fe0d3fdf2c28b506f12f2b9f6d9b2dd4f16fc805964419937221   published 0.2.9 wheel, clean venv
+e7aa8efcf723179cf97392f38ad3bf661010eedee5dcc50b21dfc53538d9724f   this checkout
+```
+
+Everything the same command prints about the **rule set** is byte-identical on
+both sides — `rule_count` 297, `ubl` 741/756, `cii` 554/583, profiles
+`[en16931, xrechnung]`, the same nine output formats — so the digests differ
+because the engine *around* the rules moved, not because grading did:
+the engine still fires 297 rules on the same two profiles, exactly as the
+`[0.2.10]` entry below says it does. The one key that is new on this tree is
+`languages` (`["de", "en"]`).
+
+### Changed — exit codes
+
+These moved after the cut. If you gate CI on a specific number, read them.
+
+- **A mistyped invocation of the sibling module entry point now exits `2`, not
+  `1`** (`43b6a5b`). `python3 -m einvoice.report` spent `1` on argv-shape
+  errors — an unknown subcommand, a bad flag — which is the same code a
+  *rejected invoice* gets, so a typo in a CI script read as "this invoice
+  failed conformance". It now declares `EXIT_USAGE = 2` and returns it, which
+  is what the `einvoice` console script always did. The two entry points agree
+  now; they did not before.
+- **An unusable `--baseline` document is a setup error (`2`), not a failed
+  invoice (`1`)** (`fed8d09`). Five cases: the path is missing or unreadable,
+  it is a directory, it is not valid JSON, or it is valid JSON that is not a
+  conformance report. Measured before the fix, `python3 -m einvoice.report
+  --baseline <missing path> broken.xml` exited `1` — a verdict on an invoice it
+  had nothing to compare against. stdout now stays empty in all five, so no
+  half-written diff reaches a parser.
+- **A baseline captured under a different `--profile` than the run gates with
+  is refused with `2`** and one message naming both profiles, instead of
+  quietly diffing two different rule sets and grading a flag change as a
+  regression (`35d4584`). The precondition is that the baseline carries a
+  top-level `profile` key at all. A baseline that declares none — which is
+  every baseline the published 0.2.9 wheel can write — cannot be checked, so it
+  is *not* refused: it diffs exactly as it always did and emits one stderr
+  `note:`.
+- **A cancelled `validate-batch` now actually exits `143`** (`dcb3f41`). The
+  code was documented before the cut, but `_Terminated` subclassed `Exception`,
+  and a broad `except Exception:` on the per-file batch hot path
+  (`report.declared_customization_id`) swallowed the SIGTERM roughly 20-40% of
+  the time: the run ignored the kill, finished the whole corpus and exited `0`
+  — the CI SUCCESS code — on a job someone had cancelled. It now subclasses
+  `BaseException`, for the reason CPython gives `KeyboardInterrupt` the same
+  base. `130` (SIGINT) is unaffected.
+
+### Changed — report formats, keys and defaults
+
+- **`einvoice validate --json` grew a top-level `profile` key** naming the rule
+  set that graded the run (`35d4584`). The full top-level key set on this tree
+  is `profile`, `source`, `syntax_binding_fatal_count`,
+  `syntax_binding_warning_count`, `syntax_bindings`, `valid`,
+  `violation_count`, `violations`. The `--baseline` diff document likewise
+  grew `baseline_profile`, present only when the baseline declares a profile.
+  Both are additive, but anything that asserts on an exact key set will see
+  them.
+- **The JUnit body changed for clean invoices** (`63a2cef`). A report with no
+  error and no violations used to emit `tests="0" failures="0" errors="0"` with
+  no `<testcase>` at all, which most CI UIs render as *no tests ran* — the same
+  thing they show when the step is broken. It now emits exactly one childless
+  `<testcase name="conformance" classname="<profile>"/>` and `tests="1"`. Every
+  `golden/*.junit.xml` fixture moved with it, so a byte-comparison against an
+  older JUnit artifact will differ on clean invoices.
+- **Defaults can now come from a config file** (`ff365c1`): `.einvoice.toml`,
+  or a `[tool.einvoice]` table in `./pyproject.toml`, may set `fail-on`,
+  `format`, `lang` and `profile`. Explicit flags still win. An unknown key or an
+  invalid value is a usage error (`2`) on the same path as the equivalent bad
+  flag. Note the direction of the risk: a repository that already contains one
+  of those files will start picking it up.
+- **The shields.io badge names the standard that actually graded the run** —
+  `XRechnung` under `--profile xrechnung`, instead of always `EN 16931`
+  (`dd52c8c`). Unknown profiles fall back to the old label.
+- **`einvoice info --json` gained a `languages` key** (`["de", "en"]`), from the
+  localisation API below (`5776635`).
+
+### Added
+
+- **`einvoice.localize(rule_id, message=None, lang="en") -> dict`**, exported in
+  `__all__` (9 entries to 10) (`5776635`). Returns `{lang, message,
+  message_lang, title, fix_hint, de_source}`, so a caller can get a rule's
+  German text — and the provenance saying whether it is official KoSIT wording
+  or a project translation — without shelling out to the CLI. It reuses the
+  existing catalog lookup; no new translation logic and no new German bytes.
+- **`from einvoice import validate; validate(path)` works** (`cc96673`).
+  `einvoice.validate` is a submodule, so the obvious call raised `TypeError`.
+  The module object's `__call__` now forwards verbatim to `validate_file` —
+  same arguments, same `en16931` default, same `Result`, same `NotWellFormed`.
+  No new rule logic and no new input tolerance.
+- **Factur-X / ZUGFeRD PDF containers are read on the on-disk paths.**
+  `einvoice.validate_file` sniffs the container and validates the embedded XML
+  instead of rejecting the file as broken XML (`d7cab88`), and `einvoice
+  receipt` dispatches inside `build_receipt` rather than at the CLI call site,
+  so the console script, `receipt_json` and every library caller inherit it
+  (`695236d`). On both vendored third-party containers the receipt now reports
+  exactly what `validate --json` reports on the same bytes.
+
+### Fixed
+
+- **CII/Factur-X findings no longer point at UBL elements the document cannot
+  contain** (`18c5b77`, plus the new 585-line `cii_locations.py` address
+  table), and CII findings for `invoice_type_code`, `document_currency_code`
+  and `tax_currency_code` now carry a line number instead of an address with no
+  position (`742d535`) — a Factur-X document used to render `offending element:
+  rsm:.../ram:InvoiceCurrencyCode` where the equivalent UBL rendered `at
+  <file>:43`.
+- **XRechnung remediation advice no longer tells a CII reader to fix a
+  `cac:`/`cbc:` element that only exists in UBL** (`890589c`).
+- **`--explain` says which of XRechnung's two official XML syntaxes (UBL or
+  CII) a rule's address is written in**, in both languages, derived at runtime
+  from the entry's own `provenance.source` (`a0039e3`).
+- **`validate-batch --lang de --format text` prints the German.**
+  `build_batch_text` never took a `lang`, so the batch text renderer emitted
+  English even under `--lang de`; it is now keyword-defaulted, leaving every
+  existing one-argument call unchanged to the byte (`a53b42c`).
+- **A profile-declaration `NOTICE`** fires when the document's own BT-24
+  `CustomizationID` declares the XRechnung CIUS while the run graded under
+  `--profile en16931` — the one direction that can produce a false PASS, since
+  `xrechnung` is `en16931` plus the `BR-DE-*` rules (`d2e8331`). Advisory only:
+  it does not move the exit code. The reverse direction stays silent by design.
+- **Removed a hard-coded `einvoice 0.2.10` literal from a docstring in
+  `report.py`** (`a342364`), restoring the single-source guard that forbids
+  spelling the version or the attestation digest inside the emitter at all.
+- **The site's minimum-Python claim is derived from `pyproject.toml`'s
+  `requires-python`** instead of hand-typed, so the pages no longer name a
+  newer Python than the package actually requires (`8f71908`).
+
+Honest limits on this section: it summarises the twenty commits above; it is
+not a substitute for the diff, and the commit ids are there so you can read the
+diff. `www/validate/engine/` is a byte-identical mirror of the engine and moved
+with several of these commits, but the browser bundle is deployed separately
+from the wheel, so its state is its own question.
+
 ## [0.2.10] - 2026-07-30
 
-A **one-commit release**, cut for a single reason: the published 0.2.9 wheel
+**This entry describes the cut at `ba568ea`, not the current checkout** — see
+[Unreleased] above for the twenty commits that landed after it under the same
+version number. The cut was made for a single reason: the published 0.2.9 wheel
 prints its German-provenance disclosure in English inside a German conformance
 report. That disclosure is the sentence a German reader uses to decide whether
 the German in front of them is the standard or is us, so leaving it in English
@@ -22,14 +187,29 @@ honesty pitch did not hold. PyPI versions are immutable, so the only route from
 the fixed tree to an installer is a new number.
 
 **Grading is unchanged.** The engine still fires 297 rules, the same rule ids on
-the same profiles; no rule was added, removed or altered, no exit code moved, no
-report format, key or default changed, and no attestation figure differs. The
-wheel-side payload is exactly one commit — `ba568ea` — pinned as a range so it
-still means the same thing next year:
+the same profiles — and that one is not just true of this cut, it is still true
+of the current checkout (`rule_count` 297, `ubl` 741/756, `cii` 554/583,
+profiles `[en16931, xrechnung]`, measured through `einvoice info --json` on both
+the published 0.2.9 wheel and this tree). The rest of this paragraph is about
+**`ba568ea` and nothing later**: at that cut no rule was added, removed or
+altered, no exit code moved, and no report format, key or default changed, and
+the attestation digest moved only because `package.version` and the purl are
+inside the hashed body. Measured against the previous release, that cut's
+wheel-side payload is a single file, pinned as a range so it still means the
+same thing next year:
 
 ```
 git diff --stat 61430aa..ba568ea -- einvoice/einvoice/   # report.py, +117/-35
 ```
+
+⚠️ **That range describes the cut, not everything the `0.2.10` label would carry
+if a wheel were built from this tree today.** Since `ba568ea`, twenty further
+commits have touched eleven engine files (+2,205/−156, re-measured 2026-08-28),
+and three of the four clauses above stop holding for them: exit codes moved,
+report keys and defaults changed, and the attestation digest differs
+(`718bc77c…` on the published 0.2.9 wheel against `e7aa8efc…` here). They are
+listed under [Unreleased], with the exact commands to re-take both figures. The
+297-rule sentence is the one that survives on both sides.
 
 `receipt --issued-at` shipped in 0.2.9 and is **not** re-announced here.
 

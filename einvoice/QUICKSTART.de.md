@@ -11,7 +11,9 @@ Laufzeitabhängigkeiten (reine Python-3-Standardbibliothek: kein Java, kein
 Saxon, keine Schematron-Toolchain). Geprüft werden UBL-2.1-`Invoice`- und
 UN/CEFACT-CII-Dateien, wahlweise im Profil `en16931` (europäischer Kern) oder
 `xrechnung` (Kern plus die deutsche KoSIT-Schicht mit den `BR-DE-*`-Regeln:
-Käuferreferenz/Leitweg-ID, Verkäuferkontakt, Zahlungsangaben, Skonto).
+Käuferreferenz/Leitweg-ID, Verkäuferkontakt, Zahlungsangaben, Skonto). Ein
+UBL-2.1-`CreditNote` (Wurzel `CreditNote-2:CreditNote`) wird durch dieselbe
+EN-16931-Engine wie eine `Invoice` validiert.
 
 **Kommando-Parität, maschinell erzwungen:** jeder Befehl in einem Code-Block
 dieser Seite ist **byte-identisch** mit einem Befehl aus den englischen,
@@ -37,7 +39,6 @@ implementierte fatale Regel hat ausgelöst*. Es heißt **nicht**
   und als dokumentierte Ausnahmen geführt — nicht als Abdeckung gezählt.
 - Eine strukturelle **XSD-Validierung findet nicht statt**; geprüft werden
   die Geschäftsregeln, nicht das Schema.
-- Ein UBL-`CreditNote`-Wurzelelement (Gutschrift) wird nicht unterstützt.
 - **50 Regeln** tragen einen amtlichen deutschen Meldungstext aus dem
   mitgelieferten KoSIT-Artefakt; die CLI zeigt ihn unter `--lang de` wörtlich —
   nie eine maschinelle Übersetzung, die als amtlicher Text ausgegeben würde.

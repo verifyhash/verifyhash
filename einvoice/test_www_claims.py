@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Invariant: no published www/ sales page may DENY a capability the shipped
-engine actually has.
+"""Invariant: no published surface — a generated www/ sales page OR a top-level
+``einvoice/*.md`` product document — may DENY a capability the shipped engine
+actually has.
 
 This is NOT a golden pin of the prose (test_site.py already guards the rendered
 numbers). It is a *capability truth* gate: each entry below pairs a set of
@@ -30,6 +31,11 @@ import sys
 import types
 import unittest
 
+# Stdlib globbing for the *.md scan set. Imported as a NAME, not a module, so
+# test_pypi_fact_is_static_not_probed's module allowlist stays untouched — this
+# gate widens what is scanned, never what this file is allowed to import.
+from glob import glob as _glob
+
 from einvoice.parser import parse_file
 from einvoice.report import validate_root
 from einvoice import parser_cii, rules
@@ -46,6 +52,13 @@ from test_install import parse_pyproject
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WWW_DIR = os.path.join(HERE, "www")
+# The top-level product documents. A stranger clones this tree and reads these
+# BEFORE (or instead of) any generated page — QUICKSTART.de.md is the one
+# German-language on-ramp the site links to for the hands-on — so the capability
+# table below must hold them to the same truth standard as www/. Discovered by
+# GLOB, never a hardcoded list: a new .md must be covered the day it lands, and
+# a name-list would make the red-probe below unable to fail.
+MD_GLOB = os.path.join(HERE, "*.md")
 FIXTURES = os.path.join(HERE, "fixtures")
 PYPROJECT = os.path.join(HERE, "pyproject.toml")
 
@@ -70,6 +83,35 @@ def _normalize(markup):
     text = html.unescape(text)
     text = _WS_RE.sub(" ", text)
     return text.strip().lower()
+
+
+def _normalize_markdown(source):
+    """Same normalization as :func:`_normalize`, plus the two markdown wrappers
+    that hid a real falsehood from this gate for weeks.
+
+    Measured on the tree that introduced this function: the shipped denial
+    phrases scored 0 hits across all 15 ``einvoice/*.md`` files — INCLUDING the
+    false German line they were written for — for two mechanical reasons:
+
+      * markdown wraps the anchor token in BACKTICKS (``UBL-`CreditNote`-
+        Wurzelelement``), which :func:`_normalize` strips only for HTML tags, so
+        "creditnote" was never adjacent to the rest of the sentence; and
+      * emphasis asterisks split words the same way.
+
+    Both are turned into WHITESPACE (not deleted) so a phrase can never be
+    manufactured by gluing two unrelated words together.
+    """
+    return _normalize(source.replace("`", " ").replace("*", " "))
+
+
+def _load_md_docs():
+    """{"QUICKSTART.de.md": normalized text} for every top-level product doc."""
+    docs = {}
+    for path in sorted(_glob(MD_GLOB)):
+        with open(path, "r", encoding="utf-8") as fh:
+            source = fh.read()
+        docs[os.path.basename(path)] = _normalize_markdown(source)
+    return docs
 
 
 def _load_www_pages():
@@ -176,6 +218,15 @@ def probe_brcl_both_syntaxes():
 # POSITIVE German "die BR-CL-*-Klasse enthält keine zurückgestellten Prüfungen
 # mehr" — "contains no deferred checks"). Each pattern was checked to fire on
 # the real historic denial text and NOT on any current www/ prose.
+#
+# The gap classes admit `,` `(` `)` as well as word characters, spaces, `:`,
+# `.` and `-`. Those three were added when the scan grew to cover the *.md
+# product docs: the false German line read "CreditNote`-Wurzelelement
+# (Gutschrift) wird nicht unterstützt", and the parenthesised gloss alone was
+# enough to make the pattern that was written FOR that sentence miss it.
+# Sentence-ending punctuation (`;` `!` `?`) and quotes stay OUT, so the bound
+# still cannot bridge a clause boundary. Measured after widening: 1 hit across
+# all 15 *.md (the real defect) and 0 across all 307 www/ pages.
 CLAIMS = [
     {
         "name": "UBL CreditNote root support",
@@ -184,11 +235,11 @@ CLAIMS = [
             # English denials: "no UBL CreditNote root", "no UBL CreditNote",
             # "There is no UBL CreditNote root support here".
             r"no ubl\s{0,3}creditnote",
-            r"creditnote[\w :.\-]{0,25}(is|are) not (support|validat)",
-            # German denial: "UBL-CreditNote-Wurzelelement wird nicht
-            # unterstützt".
-            r"creditnote[\w :.\-]{0,30}wird nicht unterst",
-            r"kein[e]?\s{0,3}(ubl[- ]?)?creditnote[\w :.\-]{0,20}unterst",
+            r"creditnote[\w :.,()\-]{0,25}(is|are) not (support|validat)",
+            # German denial: "UBL-CreditNote-Wurzelelement (Gutschrift) wird
+            # nicht unterstützt".
+            r"creditnote[\w :.,()\-]{0,30}wird nicht unterst",
+            r"kein[e]?\s{0,3}(ubl[- ]?)?creditnote[\w :.,()\-]{0,20}unterst",
         ],
     },
     {
@@ -201,7 +252,7 @@ CLAIMS = [
             r"cii\s{0,3}(is|are)?\s?not\s{0,3}(support|validat)",
             r"does not\s{0,10}(support|validat\w*)\s{0,3}cii\b",
             # German denials.
-            r"cii[\w :.\-]{0,25}wird nicht unterst",
+            r"cii[\w :.,()\-]{0,25}wird nicht unterst",
             r"kein[e]?\s{0,3}cii[- ]?unterst",
         ],
     },
@@ -211,14 +262,14 @@ CLAIMS = [
         "phrases": [
             # English denials — verb-anchored so the positive "BR-CL-* … is now
             # implemented in both syntaxes" never matches.
-            r"br-cl[-*\w :.\-]{0,30}(is|are)\s{0,3}deferred",
-            r"br-cl[-*\w :.\-]{0,30}(not|no longer)\s{0,3}(yet\s{0,3})?implemented",
-            r"code-?list[\w :.\-]{0,20}(is|are)\s{0,3}deferred",
+            r"br-cl[-*\w :.,()\-]{0,30}(is|are)\s{0,3}deferred",
+            r"br-cl[-*\w :.,()\-]{0,30}(not|no longer)\s{0,3}(yet\s{0,3})?implemented",
+            r"code-?list[\w :.,()\-]{0,20}(is|are)\s{0,3}deferred",
             # German denials — require an assertive verb ("ist/sind
             # zurückgestellt", "nicht implementiert"); the positive "enthält
             # keine zurückgestellten" has neither and stays clear.
-            r"br-cl[-*\w :.\-]{0,30}nicht implementiert\b",
-            r"br-cl[-*\w :.\-]{0,30}(ist|sind)\s{0,3}zur[üu]ckgestellt",
+            r"br-cl[-*\w :.,()\-]{0,30}nicht implementiert\b",
+            r"br-cl[-*\w :.,()\-]{0,30}(ist|sind)\s{0,3}zur[üu]ckgestellt",
         ],
     },
 ]
@@ -386,6 +437,8 @@ class TestWwwClaims(unittest.TestCase):
     def setUpClass(cls):
         cls.pages = _load_www_pages()
         assert cls.pages, "no www/*.html pages found — run gen_site.py first"
+        cls.docs = _load_md_docs()
+        assert cls.docs, "no einvoice/*.md product docs found next to this test"
 
     def test_probes_demonstrate_capability(self):
         """Each probe must actually demonstrate its capability against the
@@ -401,8 +454,19 @@ class TestWwwClaims(unittest.TestCase):
             )
 
     def test_no_www_page_denies_a_real_capability(self):
-        """FAIL if any www/ page carries a denial of a capability a probe
-        demonstrates is real."""
+        """FAIL if any published surface — a generated www/ page OR a top-level
+        ``einvoice/*.md`` product document — carries a denial of a capability a
+        probe demonstrates is real.
+
+        The .md leg exists because the www/-only version of this scan was GREEN
+        while ``QUICKSTART.de.md`` (the German on-ramp the site itself links to)
+        told a reader in the "Die wichtigsten Grenzen" list that a UBL
+        CreditNote "wird nicht unterstützt" — the very sentence the German
+        phrase below was written to catch. The regex was right; it was pointed
+        one directory away.
+        """
+        surfaces = [("www/%s", sorted(self.pages.items())),
+                    ("einvoice/%s", sorted(self.docs.items()))]
         offenders = []
         for claim in CLAIMS:
             present, evidence = claim["probe"]()
@@ -411,19 +475,20 @@ class TestWwwClaims(unittest.TestCase):
                 # don't double-report.
                 continue
             patterns = [re.compile(p, re.IGNORECASE) for p in claim["phrases"]]
-            for rel, text in sorted(self.pages.items()):
-                for pat in patterns:
-                    m = pat.search(text)
-                    if m:
-                        offenders.append(
-                            "www/%s denies %r via /%s/ -> matched %r "
-                            "(engine proof: %s)"
-                            % (rel, claim["name"], pat.pattern,
-                               m.group(0), evidence)
-                        )
+            for label, items in surfaces:
+                for rel, text in items:
+                    for pat in patterns:
+                        m = pat.search(text)
+                        if m:
+                            offenders.append(
+                                "%s denies %r via /%s/ -> matched %r "
+                                "(engine proof: %s)"
+                                % (label % rel, claim["name"], pat.pattern,
+                                   m.group(0), evidence)
+                            )
         self.assertEqual(
             offenders, [],
-            "www/ pages deny capabilities the shipped engine has:\n  "
+            "published surfaces deny capabilities the shipped engine has:\n  "
             + "\n  ".join(offenders),
         )
 

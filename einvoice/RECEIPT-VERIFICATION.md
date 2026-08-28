@@ -19,8 +19,13 @@ There are two ways to run that check, and they check the **same** thing:
 ## The document
 
 ```json
-{"content_sha256":"<hex>","receipt":{ ...body... }}
+{
+  "content_sha256": "<hex>",
+  "receipt": { ...body... }
+}
 ```
+
+(Shown expanded for reading; the emitted file is a single line, keys sorted.)
 
 The `receipt` object (the "body") carries `format`, `tool` (`name` + `version`),
 `profile`, `well_formed`, `verdict`, `input_sha256`, `failed_fatal_rules`, and —
@@ -126,8 +131,15 @@ differently from "tampered"), add `--json` and read `verdict` /
 
 ```
 $ einvoice receipt --verify --json receipt.json
-{"content_sha256":"…","match":true,"recomputed":"…","stored":"…","verdict":"VERIFIED"}
+{"display_path": "receipt.json", "match": true, "path": "receipt.json", "recomputed": "…", "stored": "…", "verdict": "VERIFIED"}
 ```
+
+Those six keys are the whole object (`jq -e '.match'` is the pass/fail read):
+`path` is the file as given on the command line, and `display_path` is the label
+the text-mode messages print, which under `receipt --verify` is always that same
+string. There is no stdin form here: `einvoice receipt --verify -` exits `2`
+with `error: no such file: -` — only `validate` reads `-` from stdin. Give
+`receipt --verify` a real path.
 
 Honest limit: this proves the receipt is *internally* consistent — its body
 matches its own stored hash. It does **not** prove the receipt is the one the

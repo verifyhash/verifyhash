@@ -52,8 +52,10 @@ Run: python3 test_cli_docs_parity.py
 """
 
 import io
+import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -512,6 +514,256 @@ class LegCExitCodes(unittest.TestCase):
                 "table has no `%d` row — add the row (doc change only; "
                 "never remove the return path to satisfy the doc)"
                 % (code, code))
+
+
+# --------------------------------------------------------------------------- #
+# Leg (d): every fenced JSON *output* example in the docs has the key set the
+# CLI really prints (T-VHRCPTJSON.1).
+#
+# Why this leg exists. Legs (a)-(c) pin the INPUT surface (subcommands, flags,
+# exit codes); nothing pinned the OUTPUT surface. RECEIPT-VERIFICATION.md's
+# `receipt --verify --json` example advertised a `content_sha256` key that
+# `_run_receipt_verify` has never emitted (its object is display_path / match /
+# path / recomputed / stored / verdict), so a CI engineer following the doc got
+# `null` out of `jq -r .content_sha256` on the first run. test_receipt_verify.py
+# asserts the emitted keys are *sorted* but never WHICH keys, and the two doc
+# parity guards never parsed the fenced object at all — hence this leg parses
+# the example and compares its key set against a live run of the real CLI.
+# --------------------------------------------------------------------------- #
+def fenced_json_output_examples(text):
+    """Fenced ``$ einvoice …`` command lines paired with their JSON output.
+
+    Returns a list of ``(command_line, raw_json_line, parsed_object)`` for every
+    line inside a fenced block that parses as a JSON *object*, tagged with the
+    most recent ``$``-prompted command line in the same block. Schematic
+    examples that use ``…``/``...`` placeholders as structure (rather than as
+    string values) do not parse and are skipped — only literal, copy-pasteable
+    output is checked here.
+    """
+    out, in_fence, last_cmd = [], False, None
+    for raw in text.splitlines():
+        if raw.lstrip().startswith("```"):
+            in_fence = not in_fence
+            last_cmd = None
+            continue
+        if not in_fence:
+            continue
+        line = raw.strip()
+        if line.startswith("$"):
+            last_cmd = line.lstrip("$ ").strip()
+            continue
+        if not (line.startswith("{") and line.endswith("}")):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            out.append((last_cmd, line, obj))
+    return out
+
+
+def live_receipt_verify_json_keys():
+    """Key set the REAL CLI emits for ``receipt --verify --json`` on a freshly
+    built receipt. Derived by driving the CLI in-process twice (build, then
+    verify) over the committed pass fixture — no new corpus data, and no
+    hand-listed expectation."""
+    rc, built, err = drive(["receipt", PASS_FIXTURE])
+    assert rc == EXIT_OK, "building the receipt fixture failed: %r" % err
+    tmpdir = tempfile.mkdtemp()
+    try:
+        path = os.path.join(tmpdir, "receipt.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(built)
+        rc, out, err = drive(["receipt", "--verify", "--json", path])
+        assert rc == EXIT_OK, "verifying a fresh receipt failed: %r" % err
+        obj = json.loads(out.strip())
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+    return obj
+
+
+class LegDJsonOutputShape(unittest.TestCase):
+    # Commands whose fenced JSON output this leg knows how to check live.
+    CHECKED = {"einvoice receipt --verify --json receipt.json":
+               live_receipt_verify_json_keys}
+
+    def _receipt_verify_examples(self):
+        return [(cmd, raw, obj) for (cmd, raw, obj)
+                in fenced_json_output_examples(
+                    doc_text("RECEIPT-VERIFICATION.md"))
+                if cmd and "receipt --verify --json" in cmd]
+
+    def test_the_example_is_present_and_parses(self):
+        """Non-vacuity anchor: if the example ever stops being a literal JSON
+        object (or is deleted), this leg must fail loudly rather than pass by
+        finding nothing to check."""
+        found = self._receipt_verify_examples()
+        self.assertEqual(
+            len(found), 1,
+            "expected exactly ONE literal `receipt --verify --json` output "
+            "example in RECEIPT-VERIFICATION.md, found %d" % len(found))
+
+    def test_documented_keys_equal_the_live_cli_keys(self):
+        (_cmd, raw, documented), = self._receipt_verify_examples()
+        live = live_receipt_verify_json_keys()
+        self.assertEqual(
+            sorted(documented), sorted(live),
+            "RECEIPT-VERIFICATION.md's `receipt --verify --json` example "
+            "advertises keys %r but the CLI really prints %r — fix the DOC to "
+            "match the program (never change the program to make the doc "
+            "true). Documented line: %s"
+            % (sorted(documented), sorted(live), raw))
+        # The documented verdict/match pair must be the one a VERIFIED run
+        # really produces, not just the right key names.
+        self.assertEqual(documented["verdict"], live["verdict"])
+        self.assertIs(documented["match"], live["match"])
+
+    def test_a_phantom_key_would_be_detected(self):
+        """Non-vacuity: the comparison genuinely rejects an extra key. This is
+        the historical defect (`content_sha256` in the doc, never in the
+        output) reproduced against the same comparator."""
+        live = live_receipt_verify_json_keys()
+        doctored = dict(live)
+        doctored["content_sha256"] = "…"
+        self.assertNotEqual(sorted(doctored), sorted(live))
+        # ...and a dropped key is caught too.
+        short = dict(live)
+        short.pop("display_path")
+        self.assertNotEqual(sorted(short), sorted(live))
+
+    def test_every_literal_json_output_example_is_checked(self):
+        """Closes the class rather than the line: any doc file that pastes a
+        literal (fully parseable) JSON output object under an `$ einvoice`
+        command must be covered by a live comparison above. A new unchecked
+        example fails here until it is registered."""
+        unchecked = []
+        for name in DOC_FILES:
+            for cmd, raw, _obj in fenced_json_output_examples(doc_text(name)):
+                if cmd is None:
+                    continue
+                if cmd not in self.CHECKED:
+                    unchecked.append("%s: `%s` -> %s" % (name, cmd, raw[:80]))
+        self.assertEqual(
+            unchecked, [],
+            "these fenced JSON output examples are not compared against the "
+            "live CLI — add a live check to LegDJsonOutputShape.CHECKED "
+            "instead of trusting the prose: %s" % unchecked)
+
+
+# --------------------------------------------------------------------------- #
+# Leg (e): the PROSE claims about this command's input surface are driven too
+# (T-VHRCPTJSON.1, second class).
+#
+# Why this leg exists. Leg (d) pins the fenced JSON *object*, but the sentence
+# next to it is just as load-bearing and was just as unchecked: an earlier pass
+# at this very paragraph replaced a false key claim with a false *input* claim
+# ("`-` for stdin"), and every gate stayed green because nothing drove `-`
+# against the receipt subcommand. It does not work: `receipt --verify -` hits
+# the generic path triage in cli._main and exits EXIT_USAGE with
+# "no such file: -", because the stdin staging block is gated on
+# `path == "-" and subcommand == "validate"`. So a CI engineer piping a receipt
+# into the verifier — the exact scenario this document exists for — fails on the
+# first run. This leg drives the real CLI for that claim and pins the document's
+# wording to what the program actually says.
+# --------------------------------------------------------------------------- #
+def drive_with_stdin(argv, data):
+    """Drive the real CLI with ``data`` (bytes) presented on stdin.
+
+    cli._main reads stdin via ``sys.stdin.buffer.read()``; a TextIOWrapper over
+    a BytesIO exposes exactly that, so the `-` path is exercised for real
+    instead of being asserted about.
+    """
+    real_stdin = sys.stdin
+    sys.stdin = io.TextIOWrapper(io.BytesIO(data))
+    try:
+        return drive(argv)
+    finally:
+        sys.stdin = real_stdin
+
+
+def doc_paragraphs(name):
+    """Blank-line-separated paragraphs of a doc file, whitespace collapsed."""
+    return [" ".join(p.split())
+            for p in doc_text(name).split("\n\n") if p.strip()]
+
+
+def mentions_stdin(paragraph):
+    """True when a paragraph makes a claim about the stdin / `-` input form."""
+    return "stdin" in paragraph.lower()
+
+
+class LegEReceiptStdinClaim(unittest.TestCase):
+    DOC = "RECEIPT-VERIFICATION.md"
+
+    def test_receipt_really_rejects_dash(self):
+        """Live behaviour: `-` is NOT an input form for the receipt subcommand,
+        with or without --verify / --json. This is the fact the document's
+        prose is allowed to state."""
+        receipt_bytes = drive(["receipt", PASS_FIXTURE])[1].encode("utf-8")
+        for argv in (["receipt", "--verify", "--json", "-"],
+                     ["receipt", "--verify", "-"],
+                     ["receipt", "-"]):
+            rc, _out, err = drive_with_stdin(argv, receipt_bytes)
+            self.assertEqual(
+                rc, EXIT_USAGE,
+                "`einvoice %s` exited %d; if the receipt subcommand grew a "
+                "stdin form, %s must be updated to document it"
+                % (" ".join(argv), rc, self.DOC))
+            self.assertIn("no such file: -", err)
+
+    def test_validate_really_accepts_dash(self):
+        """The other half of the documented carve-out: `-` works for validate.
+        Without this, the doc's 'only validate reads -' would be unpinned."""
+        with open(PASS_FIXTURE, "rb") as fh:
+            xml = fh.read()
+        rc, _out, err = drive_with_stdin(["validate", "-"], xml)
+        self.assertEqual(rc, EXIT_OK, err)
+
+    def test_doc_quotes_the_real_refusal(self):
+        """The document names the exit code and the stderr text a reader will
+        actually see. Both come from the program, not from prose: if either
+        changes, this fails and the doc must be re-synced."""
+        text = doc_text(self.DOC)
+        rc, _out, err = drive_with_stdin(["receipt", "--verify", "-"], b"{}")
+        self.assertEqual(rc, EXIT_USAGE)
+        self.assertIn(
+            err.strip().replace("error: ", ""), text,
+            "%s should quote the real refusal text %r" % (self.DOC, err.strip()))
+        self.assertIn("exits `%d`" % EXIT_USAGE, text,
+                      "%s should name the real exit code for `receipt "
+                      "--verify -` (%d)" % (self.DOC, EXIT_USAGE))
+
+    def test_stdin_claims_carry_the_validate_carve_out(self):
+        """Class-closing rule for the prose. This document is entirely about
+        the `receipt` subcommand, which has no stdin form — so any paragraph
+        that mentions stdin must also name `validate`, the one subcommand that
+        does accept `-`. A bare "`-` for stdin" aside (the previous defect)
+        fails here."""
+        offenders = [p for p in doc_paragraphs(self.DOC)
+                     if mentions_stdin(p) and "validate" not in p]
+        self.assertEqual(
+            offenders, [],
+            "%s is a `receipt` document and `receipt` does not accept `-`; "
+            "these paragraphs mention stdin without the `validate`-only "
+            "carve-out: %r" % (self.DOC, offenders))
+
+    def test_the_stdin_rule_is_not_vacuous(self):
+        """Anchor 1: the document does discuss stdin, so the rule above has
+        something to police (it cannot pass by finding nothing)."""
+        self.assertTrue(
+            any(mentions_stdin(p) for p in doc_paragraphs(self.DOC)),
+            "%s no longer mentions stdin at all — either restore the "
+            "`validate`-only note or delete this leg deliberately" % self.DOC)
+
+    def test_the_stdin_rule_rejects_the_historical_defect(self):
+        """Anchor 2: the exact paragraph shipped by the previous attempt is
+        rejected by the comparator, proving the rule can fail."""
+        bad = ("Those six keys are the whole object (`jq -e '.match'` is the "
+               "pass/fail read): `path` is the file as given on the command "
+               "line, `display_path` the label used in messages — `-` for "
+               "stdin.")
+        self.assertTrue(mentions_stdin(bad) and "validate" not in bad)
 
 
 if __name__ == "__main__":

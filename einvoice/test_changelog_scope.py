@@ -1,6 +1,19 @@
 #!/usr/bin/env python3
-"""test_changelog_scope.py — check ``einvoice/CHANGELOG.md``'s own SCOPE claims
-against git, instead of trusting them.
+"""test_changelog_scope.py — check the SCOPE claims made by the markdown under
+``einvoice/`` against git, instead of trusting them.
+
+WHAT IT SCANS (widened — it is no longer one filename)
+------------------------------------------------------
+The structural tests (1, 2, 4) are about the changelog's own layout and stay
+pinned to ``einvoice/CHANGELOG.md``. The two tests that check *claims about how
+much code is in scope* — test 3 (absolutist scope claims) and test 5 (``..HEAD``
+measurements) — sweep a GLOB over ``einvoice/*.md``, so a NEW document is
+covered the day it lands rather than the day someone remembers to add it here.
+
+That widening is the fix for a real escape: this guard checked a filename, so
+when ``REPUBLISH-PYPI.md`` — the publish runbook the owner actually reads before
+spending an immutable version number — carried the same falsehood the changelog
+had been cured of, nothing went red.
 
 THE CLASS OF DEFECT THIS CLOSES
 -------------------------------
@@ -67,6 +80,7 @@ Everything is found by SEARCH — heading regexes and fenced-command regexes —
 never by line number. Re-flowing or re-ordering the file does not break it.
 """
 
+import glob as _glob
 import os
 import re
 import subprocess
@@ -74,6 +88,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHANGELOG = os.path.join(HERE, "CHANGELOG.md")
+# Claim-level tests sweep every markdown document beside the changelog, so a
+# new runbook is covered the day it lands. A filename is what let the last
+# instance of this defect through.
+MD_GLOB = os.path.join(HERE, "*.md")
 
 # `## [Unreleased]` exactly, nothing else on the line.
 RE_UNRELEASED = re.compile(r"^## \[Unreleased\][ \t]*$", re.M)
@@ -108,7 +126,16 @@ RE_STAT_DEL = re.compile(r"(\d[\d,]*)\s+deletions?\(-\)")
 SINGLE_COMMIT_CLAIMS = (
     "one-commit release",
     "exactly one commit",
+    "the single commit",
+    "attestation figure moved",
 )
+
+# A backticked short-or-full sha, e.g. `ba568ea`.
+RE_TICKED_SHA = re.compile(r"`([0-9a-f]{7,40})`")
+# Sentence boundary: `. ` / `.\n` and friends. Applied to whitespace-normalised
+# text, so a claim that markdown hard-wrapped across two lines still reads as
+# one sentence.
+RE_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 
 def _int(text):
@@ -184,6 +211,42 @@ def _diffstat(base, head, path):
 def _read():
     with open(CHANGELOG, encoding="utf-8") as fh:
         return fh.read()
+
+
+def _md_files():
+    """Every markdown document beside the changelog, changelog first."""
+    paths = sorted(_glob.glob(MD_GLOB))
+    return sorted(paths, key=lambda p: os.path.basename(p) != "CHANGELOG.md")
+
+
+def _read_path(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _flat(text):
+    """Whitespace-normalised text. Markdown hard-wraps prose, so 'the single
+    commit' may live across a line break; a phrase probe that does not
+    normalise would miss exactly the sentence it exists to catch."""
+    return re.sub(r"\s+", " ", text)
+
+
+def _claim_sentences(text, claim):
+    """Every whitespace-normalised sentence of ``text`` containing ``claim``."""
+    return [s for s in RE_SENTENCE_SPLIT.split(_flat(text)) if claim in s]
+
+
+def _sha_in_claim_sentence(text, claim):
+    """The backticked sha a claim sentence pins itself to, or None.
+
+    For a non-changelog document there is no `## [x.y.z]` entry to read a cut
+    revision out of, so an absolutist claim has to carry its own range: the
+    sha named in the same sentence as the claim."""
+    for sentence in _claim_sentences(text, claim):
+        m = RE_TICKED_SHA.search(sentence)
+        if m:
+            return m.group(1)
+    return None
 
 
 def _section_after(text, start):
@@ -280,25 +343,52 @@ class ChangelogScopeAgreesWithGit(unittest.TestCase):
 
     # ---- 3. absolutist scope claims must be true ------------------------
     def test_single_commit_claims_are_backed_by_git(self):
-        version, body = _top_released(self.text)
-        found = [c for c in SINGLE_COMMIT_CLAIMS if c in self.text]
-        if not found:
-            return
-        cut = _cut_revision(body)
-        self.assertIsNotNone(
-            cut,
-            "CHANGELOG.md claims %r but pins no revision range that could "
-            "support it" % found,
-        )
-        if not _known(cut):
-            self.skipTest("pinned revision %s not in this checkout" % cut)
-        landed = _commit_count(cut, "HEAD", "einvoice/einvoice/")
-        self.assertEqual(
-            1,
-            landed,
-            "CHANGELOG.md claims %r for [%s], but git counts %d engine "
-            "commits in %s..HEAD" % (found, version, landed, cut),
-        )
+        for path in _md_files():
+            name = os.path.basename(path)
+            text = _read_path(path)
+            is_changelog = name == "CHANGELOG.md"
+            found = [c for c in SINGLE_COMMIT_CLAIMS if c in _flat(text)]
+            if not found:
+                continue
+
+            for claim in found:
+                if is_changelog:
+                    # The changelog pins its scope in the top entry's own
+                    # fixed-range reproduction command.
+                    version, body = _top_released(text)
+                    cut = _cut_revision(body)
+                    label = "CHANGELOG.md [%s]" % (version,)
+                    why = (
+                        "CHANGELOG.md claims %r but pins no revision range "
+                        "that could support it" % (claim,)
+                    )
+                else:
+                    # Any other document has no release entry to read a cut
+                    # out of, so the claim must carry its own range.
+                    cut = _sha_in_claim_sentence(text, claim)
+                    label = name
+                    why = (
+                        "%s makes the absolutist scope claim %r, but that "
+                        "sentence pins no revision. An absolutist scope claim "
+                        "must pin a range: name the cut as a backticked sha "
+                        "in the same sentence (e.g. \"the payload is the "
+                        "single commit `abc1234`\") so this guard can "
+                        "re-count it against HEAD, or drop the absolutism."
+                        % (name, claim)
+                    )
+
+                self.assertIsNotNone(cut, why)
+                if not _known(cut):
+                    continue  # shallow clone: cannot count, do not guess
+                landed = _commit_count(cut, "HEAD", "einvoice/einvoice/")
+                self.assertEqual(
+                    1,
+                    landed,
+                    "%s claims %r against %s, but git counts %d engine "
+                    "commits in %s..HEAD — the claim understates what a "
+                    "build from this tree would contain"
+                    % (label, claim, cut, landed, cut),
+                )
 
     # ---- 4. fixed-range recipes must still reproduce exactly ------------
     def test_fixed_range_diffstat_recipes_still_reproduce(self):
@@ -333,48 +423,53 @@ class ChangelogScopeAgreesWithGit(unittest.TestCase):
 
     # ---- 5. ..HEAD measurements may age, but never understate -----------
     def test_head_range_measurements_never_understate_the_tree(self):
-        for m in RE_LOGCOUNT_BLOCK.finditer(self.text):
-            base, _head, path, quoted = m.groups()
-            if not _known(base):
-                continue
-            actual = _commit_count(base, "HEAD", path)
-            self.assertIsNotNone(actual)
-            quoted_n = _int(quoted)
-            self.assertGreaterEqual(
-                quoted_n, 1, "a quoted commit count of 0 says nothing"
-            )
-            self.assertLessEqual(
-                quoted_n,
-                actual,
-                "CHANGELOG.md quotes %d commits for `git log --oneline "
-                "%s..HEAD -- %s`, but git counts %d — a changelog may lag the "
-                "tree, it may never claim LESS than the tree contains"
-                % (quoted_n, base, path, actual),
-            )
+        for doc in _md_files():
+            name = os.path.basename(doc)
+            text = _read_path(doc)
 
-        for m in RE_DIFFSTAT_BLOCK.finditer(self.text):
-            base, _head, path, comment = m.groups()
-            if not _known(base):
-                continue
-            actual = _diffstat(base, "HEAD", path)
-            self.assertIsNotNone(actual)
-            a_files, a_ins, a_dels = actual
-            for regex, quoted_name, actual_value in (
-                (RE_STAT_FILES, "files changed", a_files),
-                (RE_STAT_INS, "insertions", a_ins),
-                (RE_STAT_DEL, "deletions", a_dels),
-            ):
-                q = regex.search(comment)
-                if not q:
+            for m in RE_LOGCOUNT_BLOCK.finditer(text):
+                base, _head, path, quoted = m.groups()
+                if not _known(base):
                     continue
-                self.assertLessEqual(
-                    _int(q.group(1)),
-                    actual_value,
-                    "CHANGELOG.md quotes %s %s for `git diff --stat %s..HEAD "
-                    "-- %s`, but git reports %d — the document may lag the "
-                    "tree, it may never understate it"
-                    % (q.group(1), quoted_name, base, path, actual_value),
+                actual = _commit_count(base, "HEAD", path)
+                self.assertIsNotNone(actual)
+                quoted_n = _int(quoted)
+                self.assertGreaterEqual(
+                    quoted_n, 1, "a quoted commit count of 0 says nothing"
                 )
+                self.assertLessEqual(
+                    quoted_n,
+                    actual,
+                    "%s quotes %d commits for `git log --oneline "
+                    "%s..HEAD -- %s`, but git counts %d — a document may lag "
+                    "the tree, it may never claim LESS than the tree contains"
+                    % (name, quoted_n, base, path, actual),
+                )
+
+            for m in RE_DIFFSTAT_BLOCK.finditer(text):
+                base, _head, path, comment = m.groups()
+                if not _known(base):
+                    continue
+                actual = _diffstat(base, "HEAD", path)
+                self.assertIsNotNone(actual)
+                a_files, a_ins, a_dels = actual
+                for regex, quoted_name, actual_value in (
+                    (RE_STAT_FILES, "files changed", a_files),
+                    (RE_STAT_INS, "insertions", a_ins),
+                    (RE_STAT_DEL, "deletions", a_dels),
+                ):
+                    q = regex.search(comment)
+                    if not q:
+                        continue
+                    self.assertLessEqual(
+                        _int(q.group(1)),
+                        actual_value,
+                        "%s quotes %s %s for `git diff --stat %s..HEAD "
+                        "-- %s`, but git reports %d — the document may lag "
+                        "the tree, it may never understate it"
+                        % (name, q.group(1), quoted_name, base, path,
+                           actual_value),
+                    )
 
 
 if __name__ == "__main__":

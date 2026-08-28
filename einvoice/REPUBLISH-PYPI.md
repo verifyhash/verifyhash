@@ -17,9 +17,35 @@ exists for. 0.2.10 renders it in German on both surfaces that print it
 drops the `lang="en"` marker only where a German string really replaced the
 English one. Fallbacks — an unrecognised `de_source`, a language row we do not
 have — stay visibly English by design. Because PyPI versions are immutable, none
-of it reaches a single installer until 0.2.10 is uploaded. No rule, profile,
-exit code, format or attestation figure moved; the wheel-side payload is the
-single commit `ba568ea` — see `CHANGELOG.md`.
+of it reaches a single installer until the next upload happens.
+
+**That fix is no longer the whole of what you would be making permanent.** The
+German-provenance repair is what the `ba568ea` cut was made for, and it is
+still the reason to sit down — but twenty further engine commits have landed on
+top of it, and they are in this checkout and in no published wheel. It is not a
+small tail. Re-measured on this tree, 2026-08-28:
+
+```
+git log  --oneline ba568ea..HEAD -- einvoice/einvoice/ | wc -l
+# 20
+git diff --stat    ba568ea..HEAD -- einvoice/einvoice/ | tail -1
+# 11 files changed, 2205 insertions(+), 156 deletions(-)
+```
+
+Re-take both before you upload — they move every time the tree does, and this
+paragraph is only as current as the last person who re-ran them. What sits in
+that tail is behaviour, not cosmetics: three exit codes changed, `einvoice
+validate --json` grew a top-level `profile` key, `einvoice info --json` grew a
+`languages` key, and the attestation digest the tool prints about itself no
+longer matches the published one — `info --json` reports `e7aa8efc…` on this
+checkout against `718bc77c…` from the 0.2.9 wheel. **The itemised list is
+`CHANGELOG.md`'s `[Unreleased]` section; read that, not the `[0.2.10]` entry
+below it, before you decide.** Whether this work ships as `0.2.10` or as
+`0.2.11` is a release decision that has not been taken — it is recorded for you
+in `OWNER-GOLIVE.md` as needs-human item 15. Nothing here has been bumped for
+it: `pyproject.toml` and `einvoice/einvoice/__init__.py` both still read
+`0.2.10`, and `test_release_discipline.py` fails the build if the three ever
+disagree.
 
 ## PyPI versions are IMMUTABLE — this is a BUMP, not a re-cut
 

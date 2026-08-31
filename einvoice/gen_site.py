@@ -100,6 +100,15 @@ from einvoice import remediation as _remediation  # noqa: E402
 # never hardcoded — so a version bump can't leave a stale manifest behind
 # (test_web_bundle.py binds manifest["version"] to einvoice.__version__).
 from einvoice import __version__ as _ENGINE_VERSION  # noqa: E402
+# The version a READER can actually install, which is normally one release
+# BEHIND the checkout (T-VHSITEVER.1). _ENGINE_VERSION answers "what is in
+# this working tree"; _PUBLISHED_VERSION answers "what does `pip install
+# verifyhash-einvoice` hand you", and every machine-readable surface that a
+# search engine or an AI assistant quotes back at a stranger — the JSON-LD
+# softwareVersion and the share-card facts line — MUST use the latter, or the
+# page names a version its own install command cannot deliver. Single source
+# of truth in published_version.py; nothing here restates the literal.
+from published_version import PUBLISHED_VERSION as _PUBLISHED_VERSION  # noqa: E402,E501
 # LIVE registries for the comparison page (T-VHCMP.1): every engine fact the
 # compare page states (rule count, Peppol-subset size, report formats, exit
 # codes) is read from these at render time — NO hand-typed figure in the
@@ -1714,14 +1723,18 @@ _CARD_CACHE = {}
 def _card_strings():
     """(source, title, standard, facts) — every string the card draws.
 
-    ``facts`` is assembled from :func:`einvoice.capabilities`: ``rule_count``
-    is the attestation-backed number of asserted business rules and
-    ``version`` is the engine version. Nothing here is a literal figure.
+    ``rule_count`` is read from :func:`einvoice.capabilities` — the
+    attestation-backed number of asserted business rules. The VERSION is
+    deliberately NOT ``caps["version"]``: this string is a PUBLIC claim (it is
+    drawn into www/og-card.png and repeated verbatim as og:image:alt, which is
+    what crawlers and AI assistants quote), so it names the release a reader
+    can install, ``_PUBLISHED_VERSION``, not the unreleased checkout. Nothing
+    here is a literal figure; both numbers are derived.
     """
     caps = _capabilities()
     source = BASE_URL.split("://", 1)[-1]
     facts = ("%d business rules · engine %s"
-             % (caps["rule_count"], caps["version"]))
+             % (caps["rule_count"], _PUBLISHED_VERSION))
     return (source, SITE_NAME, CARD_STANDARD, facts)
 
 
@@ -1811,9 +1824,9 @@ def _share_meta(title, description, canonical, lang="en"):
 # customers and CHECKOUT_URL is empty (the licensing page says so in words) —
 # structured data asserting otherwise would be a fabricated claim, and
 # structured data describing content a human cannot see on the page is
-# cloaking. Every field below is either read from the repo (_ENGINE_VERSION,
-# the Apache-2.0 license the package actually ships) or is a verbatim reuse of
-# a string the page itself renders.
+# cloaking. Every field below is either read from the repo
+# (_PUBLISHED_VERSION, the Apache-2.0 license the package actually ships) or
+# is a verbatim reuse of a string the page itself renders.
 #
 # EXACTLY ONE <script type="application/ld+json"> per page: where a page needs
 # more than one node they go into ONE array inside that single element.
@@ -1860,9 +1873,14 @@ def _ld_software_application(title, description, canonical, lang="en"):
     ``title`` / ``description`` / ``canonical`` MUST be the very strings the
     caller already emitted as ``<title>``, ``<meta name="description">`` and
     ``<link rel="canonical">``, exactly as for :func:`_share_meta`.
-    ``softwareVersion`` is read from the imported ``_ENGINE_VERSION`` (the live
-    ``einvoice.__version__``), never hard-coded, so a version bump cannot leave
-    a stale number in the SERP.
+    ``softwareVersion`` is read from the imported ``_PUBLISHED_VERSION`` (the
+    newest release on PyPI), never hard-coded, so a version bump cannot leave a
+    stale number in the SERP. It is deliberately NOT ``_ENGINE_VERSION``: this
+    node is the answer an assistant reads out when somebody asks "what version
+    is verifyhash-einvoice", and it has to agree with what the
+    ``pip install verifyhash-einvoice`` line on the SAME page delivers.
+    ``test_site.py`` binds it to ``published_version.PUBLISHED_VERSION`` and
+    additionally refuses to let it run ahead of ``einvoice.__version__``.
 
     ``isAccessibleForFree`` is true because the engine is Apache-2.0 and the
     validator, the rule reference and the CI recipe cost nothing; the optional
@@ -1881,7 +1899,7 @@ def _ld_software_application(title, description, canonical, lang="en"):
         "url": canonical,
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": _LD_OPERATING_SYSTEM[lang],
-        "softwareVersion": _ENGINE_VERSION,
+        "softwareVersion": _PUBLISHED_VERSION,
         "license": _LD_LICENSE_ID,
         "isAccessibleForFree": True,
     }

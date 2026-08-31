@@ -247,6 +247,13 @@ python3 -m twine upload --repository testpypi dist/*
 
 # 6. upload to the real PyPI
 python3 -m twine upload dist/*
+
+# 7. SAME SITTING, not "later": bump PUBLISHED_VERSION in
+#    einvoice/published_version.py to the version you just uploaded, then
+#    re-run `python3 gen_site.py` and `python3 test_site.py`. That constant is
+#    what the public JSON-LD softwareVersion and the og:image:alt share card
+#    advertise; the second twine finishes it is stale and every landing page is
+#    UNDERclaiming — naming 0.2.9 while `pip install` now hands out 0.2.10.
 ```
 
 `twine upload dist/*` ships both the wheel and the sdist built in step 3. It

@@ -96,8 +96,9 @@ Checks (each an independent hard assert):
       gen_site._url_*() helpers produce and every breadcrumb NAME appears in
       the page's visible <p class="crumb"> line (anti-cloaking); a
       SoftwareApplication's name/description are the page's own
-      title/meta-description, its softwareVersion is the LIVE
-      einvoice.__version__ (a hard-coded version fails) and its license is the
+      title/meta-description, its softwareVersion is the INSTALLABLE
+      published_version.PUBLISHED_VERSION (a hard-coded version fails, and so
+      does a value ahead of einvoice.__version__) and its license is the
       shipped Apache-2.0, with no `offers` node while CHECKOUT_URL is empty;
       no unescaped '</script>' survives inside any block; and NO .html file
       under www/ anywhere contains AggregateRating / ratingValue / reviewCount
@@ -134,6 +135,12 @@ from einvoice import remediation as _remediation  # noqa: E402
 # pages' SoftwareApplication.softwareVersion is checked against THIS, so a
 # hard-coded version string in the generator would fail here (T-VHSHARE.2).
 from einvoice import __version__ as _ENGINE_VERSION  # noqa: E402
+# The version PyPI actually serves — what the PUBLIC softwareVersion must
+# advertise, imported independently of gen_site for the same reason
+# (T-VHSITEVER.1). The checkout is normally one release AHEAD of this, so
+# binding the SERP-visible number to _ENGINE_VERSION advertised software
+# nobody could install.
+from published_version import PUBLISHED_VERSION  # noqa: E402
 # Live registries for the compare-page CLAIMS-DRIFT guard (T-VHCMP.1): the
 # same sources gen_site.render_compare() reads at render time. The test
 # re-reads them here and fails if any figure emitted on the page disagrees.
@@ -144,6 +151,18 @@ import gen_site as _gen                            # noqa: E402
 
 WWW_DIR = os.path.join(HERE, "www")
 RULES_DIR = os.path.join(WWW_DIR, "rules")
+
+
+def _vtuple(v):
+    """('0.2.9') -> (0, 2, 9), so 0.2.10 sorts ABOVE 0.2.9.
+
+    Plain string comparison gets this backwards ('0.2.9' > '0.2.10'), which is
+    precisely the pair this repo has to order correctly. Both versions this is
+    ever handed come from the repo (published_version.py and
+    einvoice.__version__), so a non-numeric component is a bug worth raising
+    rather than tolerating.
+    """
+    return tuple(int(part) for part in v.split("."))
 
 # Strip HTML tags so we can assert on the human-visible text only. The catalog
 # strings themselves contain no '<', so removing '<...>' spans cannot eat any
@@ -1434,8 +1453,12 @@ def main():
 
         # SoftwareApplication pages: name/description are the page's OWN
         # <title>/<meta description> (no second copy of any claim to drift),
-        # and softwareVersion is the LIVE einvoice.__version__ — a hard-coded
-        # version string in gen_site.py fails right here.
+        # and softwareVersion is the version a reader can actually INSTALL —
+        # published_version.PUBLISHED_VERSION, not the checkout's
+        # einvoice.__version__. A hard-coded version string in gen_site.py
+        # fails right here, and so does a public claim that runs AHEAD of the
+        # engine (T-VHSITEVER.1: the page used to advertise 0.2.10 while
+        # `pip install verifyhash-einvoice` delivered 0.2.9).
         for node in _ld_nodes(sobj):
             if node.get("@type") != "SoftwareApplication":
                 continue
@@ -1448,9 +1471,21 @@ def main():
                   == html.unescape(sdm.group(1)),
                   "www/%s: SoftwareApplication description != the page meta "
                   "description" % rel)
-            check(node.get("softwareVersion") == _ENGINE_VERSION,
-                  "www/%s: softwareVersion %r != live einvoice.__version__ %r"
-                  % (rel, node.get("softwareVersion"), _ENGINE_VERSION))
+            check(node.get("softwareVersion") == PUBLISHED_VERSION,
+                  "www/%s: softwareVersion %r != the installable "
+                  "published_version.PUBLISHED_VERSION %r — the page would "
+                  "name a release `pip install verifyhash-einvoice` does not "
+                  "deliver"
+                  % (rel, node.get("softwareVersion"), PUBLISHED_VERSION))
+            # ...and the published number can never run ahead of the engine:
+            # advertising an unreleased version is exactly the defect this
+            # guard was rebuilt to catch, in the direction the old one (bound
+            # to _ENGINE_VERSION) was blind to.
+            check(_vtuple(PUBLISHED_VERSION) <= _vtuple(_ENGINE_VERSION),
+                  "published_version.PUBLISHED_VERSION %r is AHEAD of the "
+                  "checkout einvoice.__version__ %r — the site would "
+                  "advertise software that does not exist yet"
+                  % (PUBLISHED_VERSION, _ENGINE_VERSION))
             # The license the package actually ships (pyproject classifier
             # "License :: OSI Approved :: Apache Software License").
             check(node.get("license") == "Apache-2.0",

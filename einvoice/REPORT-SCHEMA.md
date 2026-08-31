@@ -60,7 +60,7 @@ profiles agree, and is refused outright (exit `2`, one `error:` line naming both
 when they do not, rather than quietly diffing two different rule sets — the same
 guard a `python3 -m einvoice.report --profile <p> --format json` capture has
 always had. Honest limit: that key on the console-script capture is unreleased
-tree state, so a baseline file written by the published 0.2.10 wheel carries no
+tree state, so a baseline file written by the published 0.2.9 wheel carries no
 `profile` and still degrades to one stderr `note:` plus a correct-but-unchecked
 diff; re-capture it once on the newer engine to get the check. See **Baseline
 diff mode** below and [`REPORT-FORMATS.md`](REPORT-FORMATS.md).

@@ -85,7 +85,7 @@ naming both profiles) instead of quietly diffing two different rule sets. So
 script alone, and still documents the `python3 -m einvoice.report` capture for
 anyone who wants the versioned envelope in the archived baseline. One honest
 limit: the console script's `profile` key is **unreleased tree state** — a
-baseline written by the published 0.2.10 wheel carries none, and such a file
+baseline written by the published 0.2.9 wheel carries none, and such a file
 still degrades to the stderr `note:` and a correct-but-unchecked diff. It keeps
 working; re-capture it once on the newer engine to get the check. If you have a
 consumer already parsing `einvoice validate --json`, every key and value it read

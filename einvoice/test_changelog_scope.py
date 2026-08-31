@@ -472,5 +472,85 @@ class ChangelogScopeAgreesWithGit(unittest.TestCase):
                     )
 
 
+class DocsNeverCallTheCurrentVersionPublished(unittest.TestCase):
+    """The tree's own version number is, by definition, not yet on PyPI.
+
+    ``pyproject.toml`` names the version this tree WOULD be cut as. Until the
+    owner runs ``REPUBLISH-PYPI.md``, PyPI serves the version before it. Any
+    ``einvoice/*.md`` sentence that calls the tree's own version "the published
+    wheel" is therefore false against the code sitting beside it, and it is
+    false in the most expensive direction: a reader trusts it, does not
+    re-capture a baseline, and hits the behaviour the docs attributed to a
+    different build.
+
+    The instance that motivated this: six sentences across ``EXIT-CODES.md``,
+    ``REPORT-FORMATS.md`` and ``REPORT-SCHEMA.md`` described "the published
+    0.2.10 wheel" on a tree that IS 0.2.10 and whose newest PyPI release was
+    0.2.9. ``EXIT-CODES.md`` contradicted itself as a result: one line said the
+    console script writes a top-level ``profile`` key (true on this tree), the
+    other said "the published 0.2.10 wheel writes none".
+
+    It is a glob, so a new document is covered the day it lands. It is keyed on
+    ``pyproject.toml``, so a bump to 0.2.11 re-arms it on the new number and
+    stops flagging 0.2.10 — which by then really will be published.
+
+    What it deliberately does NOT flag: talking about publishing the current
+    version in the FUTURE tense. ``REPUBLISH-PYPI.md`` is a runbook for
+    uploading it and ``PROVENANCE.md`` says it "is prepared and not yet
+    uploaded"; both are true and must stay legal.
+    """
+
+    def _current_version(self):
+        path = os.path.join(HERE, "pyproject.toml")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        m = re.search(r"^version\s*=\s*[\"']([^\"']+)[\"']", text, re.M)
+        self.assertIsNotNone(
+            m, "pyproject.toml carries no `version = \"x.y.z\"` line"
+        )
+        return m.group(1)
+
+    def test_no_md_calls_current_version_published(self):
+        version = self._current_version()
+        v = re.escape(version)
+        # Each probe is a shape that asserts the version is ALREADY on PyPI.
+        probes = (
+            (r"\bpublished\s+%s\b" % v,
+             "calls this tree's own version the published one"),
+            (r"\breleased\s+%s\b" % v,
+             "calls this tree's own version already released"),
+            (r"\b%s\s+or\s+earlier\b" % v,
+             "treats this tree's own version as an older, shipped build"),
+            (r"\b%s\b[^.]{0,60}?\b(?:is|was|are|were|has\s+been|have\s+been)"
+             r"\s+(?:already\s+)?(?:published|released|uploaded|on\s+PyPI)\b"
+             % v,
+             "states this tree's own version is published/released/uploaded"),
+            (r"\bPyPI\s+(?:currently\s+|now\s+)?serves\s+%s\b" % v,
+             "says PyPI already serves this tree's own version"),
+            (r"\b%s\s+is\s+the\s+(?:latest|current|newest)\s+"
+             r"(?:published|release)\b" % v,
+             "calls this tree's own version the latest release"),
+        )
+        offences = []
+        for path in _md_files():
+            name = os.path.basename(path)
+            flat = _flat(_read_path(path))
+            for pattern, why in probes:
+                for m in re.finditer(pattern, flat, re.I):
+                    start = max(0, m.start() - 90)
+                    offences.append(
+                        "%s: %s — ...%s..."
+                        % (name, why, flat[start:m.end() + 90])
+                    )
+        self.assertEqual(
+            [],
+            offences,
+            "pyproject.toml says this tree is %s, so %s is NOT on PyPI yet — "
+            "the newest published wheel is the version before it. These "
+            "sentences describe %s as already published:\n  %s"
+            % (version, version, version, "\n  ".join(offences)),
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

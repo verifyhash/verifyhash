@@ -324,6 +324,30 @@ EX_REL = os.path.relpath(EXAMPLE_DIR, HERE)
 # writes files under einvoice/www/.
 BASE_URL = "https://verifyhash.com/einvoice"
 
+# ---------------------------------------------------------------------------
+# ANALYTICS BEACON (2026-09-03). MEASURED THAT DAY: only 8 of the 315 live pages
+# on verifyhash.com carried the counter, and all 8 were hand-written top-level
+# pages. Every one of the 307 pages this generator emits carried NONE —
+# INCLUDING /einvoice/, the product's own indexable front door, which is listed
+# in sitemap.xml. So the estate booked this property at "11 pageviews, 0
+# referrals" and ranked work against that number, while 97.5% of the property
+# was not instrumented at all. The zero was a fact about eight blockchain pages,
+# not about the e-invoice product.
+#
+# Same origin and snippet as the rest of the estate, so the counts are
+# comparable: stats.dankdev.com, async, no cookies, no PII.
+#
+# ⛔ DELIBERATELY NOT ON THE TWO WALKTHROUGH TEMPLATES. Those pages state, in
+# their own generator comments, "No external CSS/JS/CDN/font/script —
+# offline-openable", and the live site promises a reader can open this material
+# "offline out of an archive folder in five years". An external beacon would
+# make that claim false. Measurement does not outrank a published promise: the
+# walkthroughs stay uninstrumented ON PURPOSE, and that is a known, chosen gap
+# rather than an oversight. [REVIEW 2027-01-01]
+_ANALYTICS = ('<script data-goatcounter="https://stats.dankdev.com/count"'
+              ' async src="https://stats.dankdev.com/count.js"></script>')
+
+
 # SITE_LASTMOD — the deterministic content-revision date emitted as <lastmod>
 # on every sitemap <url>. It is a FIXED constant (never datetime.now()/today())
 # so `gen_site.py` stays byte-for-byte reproducible and the regeneration-
@@ -1297,6 +1321,7 @@ def render_page(rule_id, entry, indexable=True):
     # One honest schema.org TechArticle block; JSON is dumps-built and its '<'
     # chars are neutralised so it cannot break out of the <script> element.
     w('<script type="application/ld+json">%s</script>' % ld_json)
+    w(_ANALYTICS)
     w("</head>")
     w("<body>")
     w("<main>")
@@ -1973,6 +1998,7 @@ def _doc_head(title, description, canonical, style_extra="", lang="en",
     # <style> and never an external sheet. style_extra is empty for every page
     # except the licensing page (its small buy-button/tier styling).
     w("<style>%s%s</style>" % (_STYLE, style_extra))
+    w(_ANALYTICS)
     w("</head>")
     return "\n".join(h)
 
@@ -6725,6 +6751,7 @@ def render_validate(catalog, lang="en"):
     w(_share_meta(title, description, canonical, lang=lang))
     w("<style>%s%s</style>" % (_STYLE, style_extra))
     w('<script type="application/ld+json">%s</script>' % ld_json)
+    w(_ANALYTICS)
     w("</head>")
     w("<body>")
     w("<main>")

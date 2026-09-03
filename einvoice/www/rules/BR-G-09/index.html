@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-G-09 — The VAT category tax amount (BT-117) in an Export outside the EU (G) VAT breakdown shall equal 0.", "alternativeHeadline": "Der Umsatzsteuerbetrag der Umsatzsteuerkategorie (BT-117) in einer UMSATZSTEUERAUFSCHLÜSSELUNG (BG-23), bei der der Code der Umsatzsteuerkategorie (BT-118) „Ausfuhr außerhalb der EU“ lautet, muss 0 (null) betragen.", "identifier": "BR-G-09", "about": {"@type": "Thing", "name": "BR-G-09"}, "description": "BR-G-09 (EN 16931 / XRechnung rule): The VAT category tax amount (BT-117) in an Export outside the EU (G) VAT breakdown shall equal 0. Fix: Adjust the VAT breakdown at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = 'G'][cac:TaxScheme/normalize-space(upper-case(c", "articleBody": "Adjust the VAT breakdown at `/ubl:Invoice/cac:TaxTotal/cac:TaxSubtotal/cac:TaxCategory[normalize-space(cbc:ID) = 'G'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that The VAT category tax amount (BT-117) in a VAT breakdown (BG-23) where the VAT category code (BT-118) is \"Export outside the EU\" shall be 0 (zero).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

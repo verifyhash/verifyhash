@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-O-07 — A 'Not subject to VAT' (O) Document level charge shall NOT contain a Document level charge VAT rate (BT-103).", "alternativeHeadline": "Ein Zuschlag auf Dokumentenebene (BG-21), bei dem der Code der Umsatzsteuerkategorie (BT-102) „nicht umsatzsteuerbar“ lautet, darf den Umsatzsteuersatz des Zuschlags auf Dokumentenebene (BT-103) nicht enthalten.", "identifier": "BR-O-07", "about": {"@type": "Thing", "name": "BR-O-07"}, "description": "BR-O-07 (EN 16931 / XRechnung rule): A 'Not subject to VAT' (O) Document level charge shall NOT contain a Document level charge VAT rate (BT-103). Fix: Adjust the VAT breakdown at `cac:AllowanceCharge[cbc:ChargeIndicator=true()]/cac:TaxCategory[normalize-space(cbc:ID)='O'][cac:TaxScheme/normalize-sp", "articleBody": "Adjust the VAT breakdown at `cac:AllowanceCharge[cbc:ChargeIndicator=true()]/cac:TaxCategory[normalize-space(cbc:ID)='O'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that A Document level charge (BG-21) where the VAT category code (BT-102) is \"Not subject to VAT\" shall not contain a Document level charge VAT rate (BT-103).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

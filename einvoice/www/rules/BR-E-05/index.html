@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-E-05 — In an Exempt (E) Invoice line the Invoiced item VAT rate (BT-152) shall be 0.", "alternativeHeadline": "Bei einer Rechnungsposition (BG-25), bei der der Code der Umsatzsteuerkategorie des in Rechnung gestellten Artikels (BT-151) „von der Umsatzsteuer befreit“ lautet, muss der Umsatzsteuersatz des in Rechnung gestellten Artikels (BT-152) 0 (null) betragen.", "identifier": "BR-E-05", "about": {"@type": "Thing", "name": "BR-E-05"}, "description": "BR-E-05 (EN 16931 / XRechnung rule): In an Exempt (E) Invoice line the Invoiced item VAT rate (BT-152) shall be 0. Fix: Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[normalize-space(cbc:ID) = 'E'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that In", "articleBody": "Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[normalize-space(cbc:ID) = 'E'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that In an Invoice line (BG-25) where the Invoiced item VAT category code (BT-151) is \"Exempt from VAT\", the Invoiced item VAT rate (BT-152) shall be 0 (zero).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

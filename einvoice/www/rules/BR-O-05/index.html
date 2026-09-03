@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-O-05 — A 'Not subject to VAT' (O) Invoice line shall NOT contain an Invoiced item VAT rate (BT-152) — ``not(cbc:Percent)``.", "alternativeHeadline": "Eine Rechnungsposition (BG-25), bei der der Code der Umsatzsteuerkategorie (BT-151) „nicht umsatzsteuerbar“ lautet, darf den Umsatzsteuersatz des in Rechnung gestellten Artikels (BT-152) nicht enthalten.", "identifier": "BR-O-05", "about": {"@type": "Thing", "name": "BR-O-05"}, "description": "BR-O-05 (EN 16931 / XRechnung rule): A 'Not subject to VAT' (O) Invoice line shall NOT contain an Invoiced item VAT rate (BT-152) — ``not(cbc:Percent)``. Fix: Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[normalize-space(cbc:ID) = 'O'][cac:TaxScheme/normalize-space(", "articleBody": "Adjust the VAT breakdown at `cac:InvoiceLine/cac:Item/cac:ClassifiedTaxCategory[normalize-space(cbc:ID) = 'O'][cac:TaxScheme/normalize-space(upper-case(cbc:ID))='VAT']` so that An Invoice line (BG-25) where the VAT category code (BT-151) is \"Not subject to VAT\" shall not contain an Invoiced item VAT rate (BT-152).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

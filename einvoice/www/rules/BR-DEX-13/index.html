@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DEX-13 — 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds).", "alternativeHeadline": "Die maximale Anzahl zulässiger Nachkommastellen für das Element \"Third party payment amount\" (BT-DEX-002) ist 2.", "identifier": "BR-DEX-13", "about": {"@type": "Thing", "name": "BR-DEX-13"}, "description": "BR-DEX-13 (EN 16931 / XRechnung rule): 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds). Fix: Correct the calculated amount at `/ubl:Invoice/cac:PrepaidPayment` so that 'Third", "articleBody": "Correct the calculated amount at `/ubl:Invoice/cac:PrepaidPayment` so that 'Third party payment amount' (BT-DEX-002) may carry at most 2 fractional digits: string-length(substring-after(cbc:PaidAmount, '.')) \u003c= 2 (no '.' -> '' -> length 0 -> holds).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

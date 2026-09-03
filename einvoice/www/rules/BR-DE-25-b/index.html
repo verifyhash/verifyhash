@@ -82,6 +82,7 @@ footer { color: #57606a; font-size: .8rem; margin-top: 2.5rem;
 }
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "BR-DE-25-b — Code 59 forbids CREDIT TRANSFER (BG-17) and PAYMENT CARD (BG-18).", "alternativeHeadline": "Wenn BT-81 \"Payment means type code\" einen Schlüssel für Lastschriften enthält (59), dürfen BG-17 und BG-18 nicht übermittelt werden.", "identifier": "BR-DE-25-b", "about": {"@type": "Thing", "name": "BR-DE-25-b"}, "description": "BR-DE-25-b (EN 16931 / XRechnung rule): Code 59 forbids CREDIT TRANSFER (BG-17) and PAYMENT CARD (BG-18). Fix: Correct `/ubl:Invoice/cac:PaymentMeans[normalize-space(cbc:PaymentMeansCode) = '59']` so that code 59 forbids CREDIT TRANSFER (BG-17) and PAYMENT CARD (BG-18).", "articleBody": "Correct `/ubl:Invoice/cac:PaymentMeans[normalize-space(cbc:PaymentMeansCode) = '59']` so that code 59 forbids CREDIT TRANSFER (BG-17) and PAYMENT CARD (BG-18).", "inLanguage": ["en", "de"], "isPartOf": "einvoice EN 16931 / XRechnung rule reference"}</script>
+<script data-goatcounter="https://stats.dankdev.com/count" async src="https://stats.dankdev.com/count.js"></script>
 </head>
 <body>
 <main>

@@ -15,6 +15,7 @@ All new releases are published in these topic repositories *(earlier single-cons
 | --- | --- |
 | [`verifyhash/addition-chains`](https://github.com/verifyhash/addition-chains) | Constant-time addition chains for elliptic-curve, pairing, and ZK/STARK fields |
 | [`verifyhash/boolean-circuits`](https://github.com/verifyhash/boolean-circuits) | Low-AND, low-depth, and compact cryptographic, PQC, ZK, and arithmetic Boolean circuits |
+| [`verifyhash/bilinear-and-fmm`](https://github.com/verifyhash/bilinear-and-fmm) | Finite-field bilinear complexity & fast matrix multiplication tensors |
 | [`verifyhash/primitives`](https://github.com/verifyhash/primitives) | Zero-dependency `#![no_std]` Rust and single-header C99 drop-in primitives |
 | [`verifyhash/coding-theory-records`](https://github.com/verifyhash/coding-theory-records) | Explicit constructions & bounds for linear, LCD, self-orthogonal, constant-weight, and subspace codes |
 | [`verifyhash/combinatorial-designs`](https://github.com/verifyhash/combinatorial-designs) | Explicit constructions & bounds for covering arrays, covering designs, MOLS, and weighing matrices |

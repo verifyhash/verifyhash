@@ -32,6 +32,10 @@ All new releases are published in these topic repositories *(earlier single-cons
   - `Consensys-Incorporated/gnark-crypto` — shared reduced partial sums in BabyBear/KoalaBear E6 `Mul` & `Square` ([#1002](https://github.com/Consensys-Incorporated/gnark-crypto/pull/1002))
 - **Listed on [`additionchains.com`](https://additionchains.com/LargeChains.html):** current shortest listed chains for NIST P-256 (`281`), Curve25519 (`275`), secp256k1 (`282`), NIST P-384 (`418`) scalar inversions, and Vesta `Fp` Tonelli–Shanks (`238`).
 
+## Feedback & Suggestions
+
+We're still learning and refining how we publish and contribute, so **please don't hesitate to speak up** if you spot a mistake, missing attribution, an outdated record, or anything we should change or do differently (in our repositories, benchmarks, or upstream PRs). Open an issue anywhere, reply directly on a PR, or email `hello@verifyhash.com` — honest feedback and suggestions are always appreciated.
+
 ---
 
 *Contact:* `hello@verifyhash.com`

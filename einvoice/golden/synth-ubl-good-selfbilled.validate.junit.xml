@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="einvoice-conformance" tests="1" failures="0" errors="0">
-  <testsuite name="xrechnung" tests="1" failures="0" errors="0">
-    <testcase name="conformance" classname="xrechnung"/>
-  </testsuite>
-</testsuites>

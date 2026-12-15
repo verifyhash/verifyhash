@@ -1,1 +1,0 @@
-# einvoice: fixtures/synth-ubl-good-corrected_ubl.xml is conformant with EN 16931 — no issues

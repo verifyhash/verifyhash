@@ -1,1 +1,0 @@
-{"content_sha256":"2519ed89fe737ce04589fa9bc474db9019f67d18d7ac0d050f74d1d248d5e091","receipt":{"failed_fatal_rules":[],"format":"einvoice-conformance-receipt/1","input_sha256":"66a6130715f67800a9aebbb0e3391426ae12f9e2d1c3954e918e4aafa64f71d2","profile":"xrechnung","tool":{"name":"einvoice","version":"0.2.10"},"verdict":"PASS","well_formed":true}}

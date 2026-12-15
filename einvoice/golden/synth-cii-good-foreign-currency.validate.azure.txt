@@ -1,1 +1,0 @@
-# einvoice: corpus/synthetic/synth-cii-good-foreign-currency.xml is conformant with EN 16931 — no issues

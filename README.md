@@ -34,4 +34,4 @@ All new releases are published in these topic repositories *(earlier single-cons
 
 ---
 
-*Contact:* `hello@verifyhash.com` · *Earlier CLI / `einvoice` repository documentation:* [`docs/LEGACY_VERIFYHASH_CLI.md`](docs/LEGACY_VERIFYHASH_CLI.md)
+*Contact:* `hello@verifyhash.com`
